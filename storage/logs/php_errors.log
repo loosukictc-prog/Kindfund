@@ -1,0 +1,29 @@
+[09-May-2026 18:34:49 Europe/Berlin] PHP Fatal error:  Uncaught PDOException: SQLSTATE[42000]: Syntax error or access violation: 1064 You have an error in your SQL syntax; check the manual that corresponds to your MariaDB server version for the right syntax to use near 'terminated,
+                    SUM(DATEDIFF(CURDATE(), hire_date) <= 30) AS ...' at line 3 in C:\xampp\htdocs\kindfund\app\Core\Database.php:47
+Stack trace:
+#0 C:\xampp\htdocs\kindfund\app\Core\Database.php(47): PDO->prepare('SELECT COUNT(*)...')
+#1 C:\xampp\htdocs\kindfund\app\Core\Database.php(57): App\Core\Database->query('SELECT COUNT(*)...', Array)
+#2 C:\xampp\htdocs\kindfund\app\Controllers\Api\DashboardController.php(17): App\Core\Database->fetchOne('SELECT COUNT(*)...', Array)
+#3 C:\xampp\htdocs\kindfund\app\Core\Router.php(104): App\Controllers\Api\DashboardController->stats(Object(App\Core\Request), Object(App\Core\Response))
+#4 C:\xampp\htdocs\kindfund\app\Core\Router.php(75): App\Core\Router->callHandler(Array, Object(App\Core\Request), Object(App\Core\Response))
+#5 C:\xampp\htdocs\kindfund\app\Core\Router.php(77): App\Core\Router->App\Core\{closure}(Object(App\Core\Request), Object(App\Core\Response))
+#6 C:\xampp\htdocs\kindfund\app\bootstrap.php(53): App\Core\Router->dispatch(Object(App\Core\Request), Object(App\Core\Response))
+#7 C:\xampp\htdocs\kindfund\public\index.php(36): require_once('C:\\xampp\\htdocs...')
+#8 {main}
+  thrown in C:\xampp\htdocs\kindfund\app\Core\Database.php on line 47
+[10-May-2026 21:18:26 Europe/Berlin] PHP Fatal error:  Uncaught PDOException: SQLSTATE[23000]: Integrity constraint violation: 1052 Column 'company_id' in where clause is ambiguous in C:\xampp\htdocs\kindfund\app\Core\Database.php:47
+Stack trace:
+#0 C:\xampp\htdocs\kindfund\app\Core\Database.php(47): PDO->prepare('SELECT jp.*, d....')
+#1 C:\xampp\htdocs\kindfund\app\Core\Database.php(53): App\Core\Database->query('SELECT jp.*, d....', Array)
+#2 C:\xampp\htdocs\kindfund\app\Controllers\Api\RecruitmentController.php(27): App\Core\Database->fetchAll('SELECT jp.*, d....', Array)
+#3 C:\xampp\htdocs\kindfund\app\Core\Router.php(104): App\Controllers\Api\RecruitmentController->jobs(Object(App\Core\Request), Object(App\Core\Response))
+#4 C:\xampp\htdocs\kindfund\app\Core\Router.php(75): App\Core\Router->callHandler(Array, Object(App\Core\Request), Object(App\Core\Response))
+#5 C:\xampp\htdocs\kindfund\app\Core\Router.php(77): App\Core\Router->App\Core\{closure}(Object(App\Core\Request), Object(App\Core\Response))
+#6 C:\xampp\htdocs\kindfund\app\bootstrap.php(53): App\Core\Router->dispatch(Object(App\Core\Request), Object(App\Core\Response))
+#7 C:\xampp\htdocs\kindfund\public\index.php(36): require_once('C:\\xampp\\htdocs...')
+#8 {main}
+  thrown in C:\xampp\htdocs\kindfund\app\Core\Database.php on line 47
+[13-May-2026 09:37:35 Europe/Berlin] DB Connection failed: SQLSTATE[HY000] [2002] No connection could be made because the target machine actively refused it
+[13-May-2026 09:37:35 Europe/Berlin] Database connection failed. Please check configuration.
+[17-May-2026 00:07:26 Europe/Berlin] DB Connection failed: SQLSTATE[HY000] [2002] No connection could be made because the target machine actively refused it
+[17-May-2026 00:07:26 Europe/Berlin] Database connection failed. Please check configuration.
