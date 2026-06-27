@@ -181,7 +181,7 @@ class ReportController extends BaseController {
 
     // Alerts feed (best-effort)
     public function alerts(Request $request, Response $response): never {
-        $this->requireRole($request, $response, ['super_admin','director']);
+        $this->requireRole($request, $response, ['super_admin','director','home_manager']);
         $companyId = $this->currentUser($request)['company'];
         try {
             $items = $this->db->fetchAll(

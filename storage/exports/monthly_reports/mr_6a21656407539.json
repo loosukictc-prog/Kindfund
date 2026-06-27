@@ -1,0 +1,30 @@
+{
+    "id": "mr_6a21656407539",
+    "company_id": 1,
+    "period": "2026-06",
+    "status": "director_approved",
+    "generated_at": "2026-06-04T13:45:40+02:00",
+    "executive_summary": "This is an auto-generated executive summary for 2026-06.",
+    "data": {
+        "budgets": [],
+        "payments": [],
+        "maintenance": [],
+        "proposals": []
+    },
+    "comments": [],
+    "history": [
+        {
+            "when": "2026-06-04T15:04:14+02:00",
+            "by": 9,
+            "action": "manager_submitted"
+        },
+        {
+            "when": "2026-06-04T15:11:51+02:00",
+            "by": 7,
+            "action": "director_approve"
+        }
+    ],
+    "submitted_by": 9,
+    "submitted_at": "2026-06-04T15:04:14+02:00",
+    "director_notes": ""
+}

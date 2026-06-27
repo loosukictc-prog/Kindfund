@@ -12,15 +12,36 @@ use App\Core\Session;
 // Error reporting (controlled by APP_DEBUG)
 $debug = filter_var($_ENV['APP_DEBUG'] ?? false, FILTER_VALIDATE_BOOLEAN);
 error_reporting($debug ? E_ALL : E_ERROR | E_PARSE);
-ini_set('display_errors', $debug ? '1' : '0');
-
-// Log errors to file
+ini_set('display_errors', '0'); // Never display errors to browser
 ini_set('log_errors', '1');
 ini_set('error_log', BASE_PATH . '/storage/logs/php_errors.log');
 
-// CORS headers for API requests
-$origin = $_SERVER['HTTP_ORIGIN'] ?? '*';
-header("Access-Control-Allow-Origin: {$origin}");
+// Global exception handler — never expose stack traces to the client
+set_exception_handler(function (\Throwable $e) use ($debug) {
+    error_log('[EXCEPTION] ' . get_class($e) . ': ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    http_response_code(500);
+    header('Content-Type: application/json');
+    echo json_encode([
+        'success' => false,
+        'message' => $debug ? $e->getMessage() : 'An unexpected error occurred. Please try again.',
+    ]);
+    exit;
+});
+
+set_error_handler(function (int $errno, string $errstr, string $errfile, int $errline) use ($debug) {
+    if (!(error_reporting() & $errno)) return false;
+    error_log("[ERROR {$errno}] {$errstr} in {$errfile}:{$errline}");
+    return true; // suppress PHP default output
+});
+
+// CORS — only allow the configured APP_URL origin, not a wildcard with credentials
+$allowedOrigin = rtrim($_ENV['APP_URL'] ?? '', '/');
+$requestOrigin = $_SERVER['HTTP_ORIGIN'] ?? '';
+if ($requestOrigin && ($requestOrigin === $allowedOrigin || $debug)) {
+    header("Access-Control-Allow-Origin: {$requestOrigin}");
+} else {
+    header("Access-Control-Allow-Origin: {$allowedOrigin}");
+}
 header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With, X-CSRF-Token');
 header('Access-Control-Allow-Credentials: true');

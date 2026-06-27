@@ -37,6 +37,7 @@ try {
     ]);
 
     $roles = [
+        ['name' => 'Super Admin', 'slug' => 'super_admin', 'description' => 'Full system administrator with all permissions', 'is_system' => 1],
         ['name' => 'Director', 'slug' => 'director', 'description' => 'Senior leadership role, can create home managers and assign homes', 'is_system' => 1],
         ['name' => 'Home Manager', 'slug' => 'home_manager', 'description' => 'Manages a home and its care team', 'is_system' => 1],
     ];
@@ -58,7 +59,37 @@ try {
         $availableRoles[$row['slug']] = $row['id'];
     }
 
+    $company = $pdo->query('SELECT id FROM companies ORDER BY id LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+    if (!$company) {
+        $stmt = $pdo->prepare('INSERT INTO companies (name, email, phone, country) VALUES (?, ?, ?, ?)');
+        $stmt->execute(['Kindfund ERP', 'admin@kindfund.com', '0000000000', 'Kenya']);
+        $companyId = (int)$pdo->lastInsertId();
+        echo "Created default company: {$companyId}\n";
+    } else {
+        $companyId = (int)$company['id'];
+        echo "Using existing company: {$companyId}\n";
+    }
+
+    $branchStmt = $pdo->prepare('SELECT id FROM branches WHERE company_id = ? ORDER BY id LIMIT 1');
+    $branchStmt->execute([$companyId]);
+    $branch = $branchStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$branch) {
+        $stmt = $pdo->prepare('INSERT INTO branches (company_id, name, code, city, is_active) VALUES (?, ?, ?, ?, 1)');
+        $stmt->execute([$companyId, 'Head Office', 'HO', 'Nairobi']);
+        $branchId = (int)$pdo->lastInsertId();
+        echo "Created default branch: {$branchId}\n";
+    } else {
+        $branchId = (int)$branch['id'];
+        echo "Using existing branch: {$branchId}\n";
+    }
+
     $users = [
+        [
+            'name' => 'Admin',
+            'email' => 'admin@kindfund.com',
+            'password' => 'Admin@2024!',
+            'role' => 'super_admin',
+        ],
         [
             'name' => 'Director',
             'email' => 'director@kindfund.com',
@@ -76,10 +107,7 @@ try {
     foreach ($users as $userData) {
         $existing = $pdo->prepare('SELECT id FROM users WHERE email = ?');
         $existing->execute([$userData['email']]);
-        if ($existing->fetch()) {
-            echo "User already exists: {$userData['email']}\n";
-            continue;
-        }
+        $user = $existing->fetch();
 
         $roleId = $availableRoles[$userData['role']] ?? null;
         if (!$roleId) {
@@ -87,16 +115,34 @@ try {
             continue;
         }
 
+        $passwordHash = password_hash($userData['password'], PASSWORD_ARGON2ID);
+        if ($user) {
+            $stmt = $pdo->prepare(
+                'UPDATE users SET company_id = ?, branch_id = ?, role_id = ?, name = ?, password = ?, is_active = ?, email_verified_at = NOW(), must_change_password = 1 WHERE id = ?'
+            );
+            $stmt->execute([
+                1,
+                1,
+                $roleId,
+                $userData['name'],
+                $passwordHash,
+                1,
+                $user['id'],
+            ]);
+            echo "Updated existing user: {$userData['email']} ({$userData['role']})\n";
+            continue;
+        }
+
         $stmt = $pdo->prepare(
             'INSERT INTO users (company_id, branch_id, role_id, name, email, password, is_active, email_verified_at, must_change_password) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), 1)'
         );
         $stmt->execute([
-            1,
-            1,
+            $companyId,
+            $branchId,
             $roleId,
             $userData['name'],
             $userData['email'],
-            password_hash($userData['password'], PASSWORD_ARGON2ID),
+            $passwordHash,
             1,
         ]);
         echo "Created user: {$userData['email']} ({$userData['role']})\n";

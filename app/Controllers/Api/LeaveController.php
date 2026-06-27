@@ -36,29 +36,41 @@ class LeaveController extends BaseController {
     }
 
     public function allRequests(Request $request, Response $response): never {
-        $this->requireRole($request, $response, ['super_admin','hr_admin','hr_manager','dept_manager']);
-        $companyId = $this->currentUser($request)['company'];
+        $user = $this->requireRole($request, $response, ['super_admin','hr_admin','hr_manager','dept_manager','home_manager']);
+        $companyId = $user['company'];
         [$page, $perPage, $offset] = $this->paginationParams($request);
 
         $status = $request->query('status', 'pending');
+
+        $branchFilter = '';
+        $branchParams = [];
+        if ($user['role'] === 'home_manager') {
+            $branchId = $this->db->fetchColumn("SELECT branch_id FROM homes WHERE manager_id = ?", [$user['sub']]);
+            $branchFilter = ' AND e.branch_id = ?';
+            $branchParams[] = (int)($branchId ?: -1);
+        }
+
+        $totalParams = array_merge([$companyId, $status], $branchParams);
         $total  = $this->db->fetchColumn(
             "SELECT COUNT(*) FROM leave_requests lr
              JOIN employees e ON e.id = lr.employee_id
-             WHERE e.company_id = ? AND lr.status = ?",
-            [$companyId, $status]
+             WHERE e.company_id = ? AND lr.status = ?{$branchFilter}",
+            $totalParams
         );
+
+        $itemsParams = array_merge([$companyId, $status], $branchParams);
         $items = $this->db->fetchAll(
             "SELECT lr.*, lt.name AS leave_type_name, lt.color, lt.is_paid,
-                    CONCAT(e.first_name,' ',e.last_name) AS employee_name, e.employee_number,
-                    d.name AS department_name
-             FROM leave_requests lr
-             JOIN leave_types lt ON lt.id = lr.leave_type_id
-             JOIN employees e ON e.id = lr.employee_id
-             LEFT JOIN departments d ON d.id = e.department_id
-             WHERE e.company_id = ? AND lr.status = ?
-             ORDER BY lr.created_at DESC
-             LIMIT {$perPage} OFFSET {$offset}",
-            [$companyId, $status]
+                     CONCAT(e.first_name,' ',e.last_name) AS employee_name, e.employee_number,
+                     d.name AS department_name
+              FROM leave_requests lr
+              JOIN leave_types lt ON lt.id = lr.leave_type_id
+              JOIN employees e ON e.id = lr.employee_id
+              LEFT JOIN departments d ON d.id = e.department_id
+              WHERE e.company_id = ? AND lr.status = ?{$branchFilter}
+              ORDER BY lr.created_at DESC
+              LIMIT {$perPage} OFFSET {$offset}",
+            $itemsParams
         );
         $this->paginate($response, $items, (int)$total, $page, $perPage);
     }
@@ -127,7 +139,7 @@ class LeaveController extends BaseController {
     }
 
     public function approve(Request $request, Response $response): never {
-        $this->requireRole($request, $response, ['super_admin','hr_admin','hr_manager','dept_manager']);
+        $this->requireRole($request, $response, ['super_admin','hr_admin','hr_manager','dept_manager','home_manager']);
         $id      = (int)$request->param('id');
         $user    = $this->currentUser($request);
         $lr      = $this->db->fetchOne("SELECT * FROM leave_requests WHERE id = ?", [$id]);
@@ -161,7 +173,7 @@ class LeaveController extends BaseController {
     }
 
     public function reject(Request $request, Response $response): never {
-        $this->requireRole($request, $response, ['super_admin','hr_admin','hr_manager','dept_manager']);
+        $this->requireRole($request, $response, ['super_admin','hr_admin','hr_manager','dept_manager','home_manager']);
         $id   = (int)$request->param('id');
         $data = $request->all();
         $user = $this->currentUser($request);

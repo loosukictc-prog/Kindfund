@@ -1,0 +1,43 @@
+# Environment & secrets — NEVER commit these
+.env
+.env.local
+.env.*.local
+
+# Composer vendor directory
+vendor/
+composer.lock
+
+# PHP error logs & runtime files
+storage/logs/*.log
+storage/logs/*.log.*
+
+# User-uploaded files & exports (too large / environment-specific)
+storage/uploads/
+storage/exports/monthly_reports/*.pdf
+storage/exports/monthly_reports/*.docx
+storage/exports/monthly_reports/*.json
+storage/exports/
+!storage/.gitignore
+!storage/exports/.gitkeep
+
+# System backups (generated at runtime)
+storage/backups/
+!storage/backups/.gitkeep
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/settings.json
+*.swp
+*.swo
+
+# PHP cache & temp
+*.cache
+/cache/
+/tmp/
+
+# Node (if added later)
+node_modules/
+npm-debug.log

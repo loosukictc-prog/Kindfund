@@ -84,31 +84,41 @@ class AttendanceController extends BaseController {
     }
 
     public function today(Request $request, Response $response): never {
-        $this->requireRole($request, $response, ['super_admin','hr_admin','hr_manager','dept_manager']);
-        $companyId = $this->currentUser($request)['company'];
+        $user = $this->requireRole($request, $response, ['super_admin','hr_admin','hr_manager','dept_manager','home_manager']);
+        $companyId = $user['company'];
         $date      = $request->query('date', date('Y-m-d'));
 
+        $branchFilter = '';
+        $branchParams = [];
+        if ($user['role'] === 'home_manager') {
+            $branchId = $this->db->fetchColumn("SELECT branch_id FROM homes WHERE manager_id = ?", [$user['sub']]);
+            $branchFilter = ' AND e.branch_id = ?';
+            $branchParams[] = (int)($branchId ?: -1);
+        }
+
+        $recordsParams = array_merge([$companyId, $date], $branchParams);
         $records = $this->db->fetchAll(
             "SELECT ar.*, CONCAT(e.first_name,' ',e.last_name) AS employee_name,
                     e.employee_number, d.name AS department_name
              FROM attendance_records ar
              JOIN employees e ON e.id = ar.employee_id
              LEFT JOIN departments d ON d.id = e.department_id
-             WHERE e.company_id = ? AND ar.attendance_date = ?
+             WHERE e.company_id = ? AND ar.attendance_date = ?{$branchFilter}
              ORDER BY ar.clock_in ASC",
-            [$companyId, $date]
+            $recordsParams
         );
 
+        $summaryParams = array_merge([$companyId, $date], $branchParams);
         $summary = $this->db->fetchOne(
             "SELECT COUNT(*) AS total,
-                    SUM(ar.status='present') AS present,
-                    SUM(ar.status='absent') AS absent,
-                    SUM(ar.status='late') AS late,
-                    SUM(ar.status='on_leave') AS on_leave
-             FROM attendance_records ar
-             JOIN employees e ON e.id = ar.employee_id
-             WHERE e.company_id = ? AND ar.attendance_date = ?",
-            [$companyId, $date]
+                     SUM(ar.status='present') AS present,
+                     SUM(ar.status='absent') AS absent,
+                     SUM(ar.status='late') AS late,
+                     SUM(ar.status='on_leave') AS on_leave
+              FROM attendance_records ar
+              JOIN employees e ON e.id = ar.employee_id
+              WHERE e.company_id = ? AND ar.attendance_date = ?{$branchFilter}",
+            $summaryParams
         );
         $this->success($response, ['date' => $date, 'summary' => $summary, 'records' => $records]);
     }

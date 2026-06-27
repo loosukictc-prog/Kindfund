@@ -83,6 +83,13 @@ class Router {
         $response->status(404)->json(['success' => false, 'message' => 'Route not found']);
     }
 
+    /**
+     * Return a simple representation of registered routes (for debugging)
+     */
+    public function listRoutes(): array {
+        return array_map(fn($r) => ['method' => $r['method'], 'path' => $r['path'], 'pattern' => $r['pattern']], $this->routes);
+    }
+
     private function buildMiddlewareChain(array $middlewares, callable $final): callable {
         $chain = $final;
         foreach (array_reverse($middlewares) as $middleware) {

@@ -36,9 +36,19 @@ class AuthController extends BaseController {
             $this->error($response, 'Invalid credentials', 401);
         }
 
-        // Check lockout
-        if ($user['locked_until'] && strtotime($user['locked_until']) > time()) {
-            $this->error($response, 'Account locked. Try again later.', 423);
+        // Check lockout: clear expired locks and return remaining minutes when locked
+        if (!empty($user['locked_until'])) {
+            $lockedTs = strtotime($user['locked_until']);
+            if ($lockedTs <= time() || $lockedTs === false) {
+                // expired or invalid timestamp: reset lock fields
+                $this->db->update('users', [
+                    'failed_login_attempts' => 0,
+                    'locked_until' => null,
+                ], ['id' => $user['id']]);
+            } else {
+                $minutes = (int) ceil(($lockedTs - time()) / 60);
+                $this->error($response, "Account locked. Try again in {$minutes} minute(s).", 423);
+            }
         }
 
         if (!password_verify($password, $user['password'])) {
@@ -86,11 +96,30 @@ class AuthController extends BaseController {
 
         AuditLogger::log('login', 'auth', 'user', $user['id'], null, null, 'User logged in');
 
+        $redirect = null;
+        switch ($user['role_slug'] ?? '') {
+            case 'director':
+                $redirect = '/director/dashboard';
+                break;
+            case 'home_manager':
+                $redirect = '/manager/dashboard';
+                break;
+            case 'super_admin':
+                $redirect = '/admin/dashboard';
+                break;
+            case 'finance_officer':
+                $redirect = '/finance/dashboard';
+                break;
+            default:
+                $redirect = '/dashboard';
+        }
+
         $this->success($response, [
             'access_token'  => $accessToken,
             'refresh_token' => $refreshToken,
             'token_type'    => 'Bearer',
             'expires_in'    => (int)($_ENV['JWT_EXPIRY'] ?? 3600),
+            'redirect_to'   => $redirect,
             'user' => [
                 'id'           => $user['id'],
                 'name'         => $user['name'],
@@ -206,5 +235,47 @@ class AuthController extends BaseController {
 
         AuditLogger::log('password_change', 'auth', 'user', $user['sub']);
         $this->success($response, null, 'Password changed successfully');
+    }
+
+    public function updateProfile(Request $request, Response $response): never {
+        $user   = $this->requireAuth($request, $response);
+        $errors = $request->validate([
+            'name'  => 'required|max:150',
+            'email' => 'required|email|max:150',
+        ]);
+        if ($errors) $this->error($response, 'Validation failed', 422, $errors);
+
+        $name  = $this->sanitize($request->input('name'));
+        $email = $this->sanitize($request->input('email'));
+        $phone = $this->sanitize($request->input('phone') ?? '');
+
+        // Check if email is already taken by another user
+        $exists = $this->db->fetchColumn("SELECT COUNT(*) FROM users WHERE email = ? AND id != ?", [$email, $user['sub']]);
+        if ($exists) {
+            $this->error($response, 'Email is already taken', 400);
+        }
+
+        $this->db->update('users', [
+            'name'  => $name,
+            'email' => $email,
+            'phone' => $phone,
+        ], ['id' => $user['sub']]);
+
+        // Keep linked employee record in sync
+        $empId = $this->db->fetchColumn("SELECT employee_id FROM users WHERE id = ?", [$user['sub']]);
+        if ($empId) {
+            $names = explode(' ', $name, 2);
+            $firstName = $names[0];
+            $lastName  = $names[1] ?? '';
+            $this->db->update('employees', [
+                'first_name' => $firstName,
+                'last_name'  => $lastName ?: $firstName,
+                'email'      => $email,
+                'phone'      => $phone,
+            ], ['id' => $empId]);
+        }
+
+        AuditLogger::log('update_profile', 'auth', 'user', $user['sub']);
+        $this->success($response, null, 'Profile updated successfully');
     }
 }

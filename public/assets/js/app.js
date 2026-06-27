@@ -109,7 +109,7 @@ function renderLayout() {
     );
   } else {
     navItems.push(
-      { path: '/employees',  icon: '👥', label: 'Employees', roles: ['super_admin','hr_admin','hr_manager','payroll_officer'] },
+      { path: '/employees',  icon: '👥', label: 'Employees', roles: ['super_admin','hr_admin','hr_manager','payroll_officer','admin'] },
       { path: '/children',   icon: '🏠', label: 'Children & Homes', roles: ['super_admin','hr_admin','child_welfare','home_manager'] },
       { path: '/payroll',    icon: '💰', label: 'Payroll', roles: ['super_admin','hr_admin','payroll_officer','finance_officer'] },
       { path: '/leave',      icon: '📅', label: 'Leave Management' },
@@ -493,13 +493,18 @@ function renderStandardDashboard(d) {
       <td class="text-sm">${e.department || '—'}</td>
       <td><div class="badge badge-success">Active</div></td>
       <td class="text-sm text-muted">${e.hire_date || ''}</td>
-    </tr>`).join('') || '<tr><td colspan="4" class="text-center text-muted" style="padding:20px">No recent employees</td></tr>';
+      <td class="text-right">
+        <button class="btn btn-secondary btn-xs" onclick="viewEmployee(${e.id})">View</button>
+        <button class="btn btn-warning btn-xs" onclick="showEditEmployee(${e.id})">Edit</button>
+        <button class="btn btn-danger btn-xs" onclick="(async()=>{ if(!confirm('Terminate employee?')) return; const res = await api.post('/employees/${e.id}/terminate', { reason: 'Terminated via dashboard' }); if(res?.success){ Toast.success('Terminated'); renderDashboard(); } else Toast.error('Error', res?.message); })()">Delete</button>
+      </td>
+    </tr>`).join('') || '<tr><td colspan="5" class="text-center text-muted" style="padding:20px">No recent employees</td></tr>';
 
   setContent(`
     <div class="page-header">
       <div><div class="page-title">Good ${getGreeting()}, ${(Auth.user()?.name||'').split(' ')[0]} 👋</div>
       <div class="page-subtitle">Here's what's happening at Kindfund today</div></div>
-      <div class="page-actions"><button class="btn btn-primary" onclick="navigate('/employees')">+ Add Employee</button></div>
+      <div class="page-actions"><button class="btn btn-primary" onclick="showAddEmployee()">+ Add Employee</button></div>
     </div>
 
     <div class="stats-grid">
@@ -554,9 +559,16 @@ function renderStandardDashboard(d) {
     </div>
 
     <div class="card">
-      <div class="card-header"><div class="card-title">Recently Joined Employees</div><button class="btn btn-secondary btn-sm" onclick="navigate('/employees')">View All</button></div>
+      <div class="card-header">
+        <div class="card-title">Recently Joined Employees</div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="btn btn-secondary btn-sm" onclick="exportRecentEmployeesCSV(${JSON.stringify(d.recent_employees||[])})">Export CSV</button>
+          <button class="btn btn-secondary btn-sm" onclick="exportRecentEmployeesPDF(${JSON.stringify(d.recent_employees||[])})">Export PDF</button>
+          <button class="btn btn-secondary btn-sm" onclick="navigate('/employees')">View All</button>
+        </div>
+      </div>
       <div class="table-wrap"><table>
-        <thead><tr><th>Employee</th><th>Department</th><th>Status</th><th>Hire Date</th></tr></thead>
+        <thead><tr><th>Employee</th><th>Department</th><th>Status</th><th>Hire Date</th><th>Actions</th></tr></thead>
         <tbody>${recentHtml}</tbody>
       </table></div>
     </div>
@@ -581,7 +593,7 @@ async function renderEmployees() {
             <option value="active">Active</option><option value="inactive">Inactive</option>
             <option value="terminated">Terminated</option><option value="suspended">Suspended</option>
           </select>
-          ${Auth.hasRole(['super_admin','hr_admin','hr_manager']) ? '<button class="btn btn-primary" onclick="showAddEmployee()">+ Add Employee</button>' : ''}
+          ${Auth.hasRole(['super_admin','hr_admin','hr_manager','admin']) ? '<button class="btn btn-primary" data-action="showAddEmployee">+ Add Employee</button>' : ''}
         </div>
       </div>
       <div class="card">
@@ -607,7 +619,7 @@ async function loadEmployees() {
   if (!data.length) { wrap.innerHTML = '<div class="empty-state"><div class="empty-icon">👥</div><h3>No employees found</h3></div>'; return; }
 
   const rows = data.map(e => `
-    <tr onclick="viewEmployee(${e.id})" style="cursor:pointer">
+    <tr>
       <td><div class="d-flex align-center gap-12"><div class="avatar-text avatar-sm">${getInitials(e.first_name+' '+e.last_name)}</div>
         <div><div class="font-semibold text-sm">${e.first_name} ${e.last_name}</div><div class="text-xs text-muted">${e.employee_number}</div></div></div></td>
       <td class="text-sm">${e.department_name || '—'}</td>
@@ -616,11 +628,16 @@ async function loadEmployees() {
       <td class="text-sm">${e.employment_type?.replace('_',' ') || ''}</td>
       <td><span class="badge ${e.employment_status==='active'?'badge-success':'badge-default'}">${e.employment_status}</span></td>
       <td class="text-sm text-muted">${e.hire_date || ''}</td>
+      <td class="text-right">
+        <button class="btn btn-secondary btn-xs" onclick="viewEmployee(${e.id})">View</button>
+        ${Auth.hasRole(['super_admin','hr_admin','hr_manager','admin']) ? `<button class="btn btn-warning btn-xs" onclick="showEditEmployee(${e.id})">Edit</button>` : ''}
+        ${Auth.hasRole(['super_admin','hr_admin']) ? `<button class="btn btn-danger btn-xs" onclick="if(confirm('Terminate employee?')){ api.post('/employees/${e.id}/terminate', { reason: 'Terminated via UI' }).then(res=>{ if(res?.success){ Toast.success('Terminated'); loadEmployees(); } else Toast.error('Error', res?.message); }); }">Delete</button>` : ''}
+      </td>
     </tr>`).join('');
 
   wrap.innerHTML = `
     <div class="table-wrap"><table>
-      <thead><tr><th>Employee</th><th>Department</th><th>Branch</th><th>Designation</th><th>Type</th><th>Status</th><th>Hire Date</th></tr></thead>
+      <thead><tr><th>Employee</th><th>Department</th><th>Branch</th><th>Designation</th><th>Type</th><th>Status</th><th>Hire Date</th><th>Actions</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
     <div style="padding:14px 18px">
@@ -678,7 +695,7 @@ async function viewEmployee(id) {
           </div>
         </div>
         <div class="modal-footer">
-          ${Auth.hasRole(['super_admin','hr_admin','hr_manager']) ? `
+          ${Auth.hasRole(['super_admin','hr_admin','hr_manager','admin']) ? `
             <button class="btn btn-warning btn-sm" onclick="showEditEmployee(${e.id})">Edit Profile</button>
             <button class="btn btn-danger btn-sm" onclick="confirmTerminate(${e.id})">Terminate</button>
           ` : ''}
@@ -708,11 +725,14 @@ async function showEditEmployee(id) {
               <div class="form-group"><label>Email</label><input name="email" type="email" value="${e.email}"></div>
               <div class="form-group"><label>Phone</label><input name="phone" value="${e.phone||''}"></div>
               <div class="form-group"><label>Address</label><input name="address" value="${e.address||''}"></div>
+              <div class="form-group"><label>Assign Home</label><select name="home_id" id="edit-emp-home-select"><option value="">Loading homes…</option></select></div>
               <div class="form-group"><label>Work Location</label><select name="work_location"><option value="office" ${e.work_location==='office'?'selected':''}>Office</option><option value="remote" ${e.work_location==='remote'?'selected':''}>Remote</option><option value="field" ${e.work_location==='field'?'selected':''}>Field</option></select></div>
               <div class="form-group"><label>National ID</label><input name="national_id" value="${e.national_id||''}"></div>
               <div class="form-group"><label>KRA PIN</label><input name="kra_pin" value="${e.kra_pin||''}"></div>
               <div class="form-group"><label>NSSF Number</label><input name="nssf_number" value="${e.nssf_number||''}"></div>
               <div class="form-group"><label>SHA Number</label><input name="sha_number" value="${e.sha_number||''}"></div>
+              <div class="form-group"><label>Password (optional)</label><input name="password" type="password" placeholder="Set or change password"></div>
+              <div class="form-group"><label><input type="checkbox" name="must_change_password" value="1"> Require password change on first login</label></div>
             </div>
             <div class="form-group mt-16"><label>Notes</label><textarea name="notes" style="height:60px">${e.notes||''}</textarea></div>
           </form>
@@ -723,6 +743,15 @@ async function showEditEmployee(id) {
         </div>
       </div>
     </div>`);
+
+  // Populate homes select and set selected value
+  (async () => {
+    const homesRes = await api.get('/homes?page=1&per_page=200');
+    const homes = homesRes?.success ? homesRes.data : [];
+    const sel = document.getElementById('edit-emp-home-select');
+    if (!sel) return;
+    sel.innerHTML = homes.length ? homes.map(h => `<option value="${h.id}" ${h.id==e.home_id?'selected':''}>${h.name} ${h.city?('('+h.city+')'):''}</option>`).join('') : '<option value="">No homes available</option>';
+  })();
 }
 
 async function submitEditEmployee(id) {
@@ -773,6 +802,10 @@ function showAddEmployee() {
               <div class="form-group"><label>Hire Date *</label><input name="hire_date" type="date" required value="${new Date().toISOString().split('T')[0]}"></div>
               <div class="form-group"><label>Date of Birth</label><input name="date_of_birth" type="date"></div>
               <div class="form-group"><label>Work Location</label><select name="work_location"><option value="office">Office</option><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="field">Field</option></select></div>
+              <div class="form-group"><label>Assign Home</label><select name="home_id" id="add-emp-home-select"><option value="">Loading homes…</option></select></div>
+              <div class="form-group"><label>Designation</label><div style="display:flex;gap:8px"><select name="designation_id" id="add-emp-designation-select" style="flex:1"><option value="">Loading…</option></select><button type="button" class="btn btn-secondary btn-sm" data-action="showAddDesignation">Add</button></div></div>
+              <div class="form-group"><label>Password (optional)</label><input name="password" type="password" placeholder="Set initial password (optional)"></div>
+              <div class="form-group"><label><input type="checkbox" name="must_change_password" value="1"> Require password change on first login</label></div>
             </div>
           </form>
         </div>
@@ -855,12 +888,17 @@ function toggleUserHomeField(role) {
 }
 
 async function showAddUser() {
-  const roles = Auth.hasRole(['super_admin']) ? [
-    { value: 'director', label: 'Director' },
-    { value: 'home_manager', label: 'Home Manager' },
-  ] : [
-    { value: 'home_manager', label: 'Home Manager' },
-  ];
+  let roles = [];
+  if (Auth.hasRole(['super_admin'])) {
+    roles = [
+      { value: 'director', label: 'Director' },
+      { value: 'home_manager', label: 'Manager' },
+    ];
+  } else if (Auth.hasRole(['director'])) {
+    roles = [ { value: 'home_manager', label: 'Manager' } ];
+  } else {
+    roles = [];
+  }
 
   const homesRes = await api.get('/homes?page=1&per_page=100');
   const homes = homesRes?.success ? homesRes.data : [];
@@ -940,7 +978,10 @@ async function loadHomes(page = 1, search = '') {
       <td class="text-sm">${h.capacity || '—'}</td>
       <td class="text-sm">${h.manager_name ? `${h.manager_name} <span class="text-xs text-muted">(${h.manager_email||''})</span>` : '<span class="badge badge-warning">No manager</span>'}</td>
       <td class="text-sm">${h.is_active ? '<span class="badge badge-success">Active</span>' : '<span class="badge badge-default">Inactive</span>'}</td>
-      <td>${Auth.hasRole(['super_admin','director']) ? `<button class="btn btn-secondary btn-sm" onclick="showAssignManager(${h.id})">Assign Manager</button>` : ''}</td>
+      <td>
+        <button class="btn btn-secondary btn-sm" onclick="showHomeDetails(${h.id})">View</button>
+        ${Auth.hasRole(['super_admin','director']) ? ` <button class="btn btn-secondary btn-sm" onclick="showAssignManager(${h.id})">Assign Manager</button>` : ''}
+      </td>
     </tr>`).join('');
   wrap.innerHTML = `
     <div class="table-wrap"><table>
@@ -986,6 +1027,148 @@ function showCreateHome() {
     </div>`);
 }
 
+async function showHomeDetails(homeId) {
+  // Modal with tabs: Overview, Staff, Children, Financial, Assets, Vehicles, Food
+  document.body.insertAdjacentHTML('beforeend', `
+    <div class="modal-overlay" id="home-details-modal">
+      <div class="modal modal-lg">
+        <div class="modal-header"><div class="modal-title">Home Details</div><button class="modal-close" onclick="document.getElementById('home-details-modal').remove()">×</button></div>
+        <div class="modal-body">
+          <div style="display:flex;gap:12px;margin-bottom:12px">
+            <button class="btn btn-secondary" onclick="switchTab(this,'home-tab-overview')">Overview</button>
+            <button class="btn btn-secondary" onclick="switchTab(this,'home-tab-staff')">Staff</button>
+            <button class="btn btn-secondary" onclick="switchTab(this,'home-tab-children')">Children</button>
+            <button class="btn btn-secondary" onclick="switchTab(this,'home-tab-financial')">Financial</button>
+            <button class="btn btn-secondary" onclick="switchTab(this,'home-tab-assets')">Assets</button>
+            <button class="btn btn-secondary" onclick="switchTab(this,'home-tab-vehicles')">Vehicles</button>
+            <button class="btn btn-secondary" onclick="switchTab(this,'home-tab-food')">Food Programme</button>
+          </div>
+          <div id="home-tab-overview" class="tab active">
+            <div id="home-overview-content">Loading...</div>
+          </div>
+          <div id="home-tab-staff" class="tab hidden">
+            <div id="home-staff-content">Loading...</div>
+          </div>
+          <div id="home-tab-children" class="tab hidden">
+            <div id="home-children-content">Loading...</div>
+          </div>
+          <div id="home-tab-financial" class="tab hidden">
+            <div class="empty-state"><p>Financial records integration not configured yet.</p></div>
+          </div>
+          <div id="home-tab-assets" class="tab hidden">
+            <div class="empty-state"><p>Assets management not configured yet.</p></div>
+          </div>
+          <div id="home-tab-vehicles" class="tab hidden">
+            <div class="empty-state"><p>Vehicles management not configured yet.</p></div>
+          </div>
+          <div id="home-tab-food" class="tab hidden">
+            <div class="empty-state"><p>Food programme tracking not configured yet.</p></div>
+          </div>
+        </div>
+        <div class="modal-footer"><button class="btn btn-secondary" onclick="document.getElementById('home-details-modal').remove()">Close</button></div>
+      </div>
+    </div>
+  `);
+
+  // Load overview
+  const overviewRes = await api.get(`/homes?page=1&per_page=1&search=&id=${homeId}`);
+  const overview = overviewRes?.success && overviewRes.data?.length ? overviewRes.data[0] : null;
+  document.getElementById('home-overview-content').innerHTML = overview ? `
+    <div style="display:grid;grid-template-columns:1fr 320px;gap:16px">
+      <div>
+        <h3 style="margin:0">${overview.name}</h3>
+        <div class="text-xs text-muted">${overview.code || ''}</div>
+        <p style="margin-top:8px">${overview.address || ''}<br>${overview.city||''} ${overview.county||''}</p>
+        <p><strong>Capacity:</strong> ${overview.capacity||'—'}</p>
+        <p><strong>Phone:</strong> ${overview.phone||'—'} · <strong>Email:</strong> ${overview.email||'—'}</p>
+      </div>
+      <div>
+        <div class="card"><div class="card-header"><div class="card-title">Quick Actions</div></div>
+        <div class="card-body"><button class="btn btn-primary" onclick="document.getElementById('home-details-modal').remove();showAssignManager(${homeId})">Assign Manager</button></div></div>
+      </div>
+    </div>` : '<div class="empty-state"><p>Could not load home overview</p></div>';
+
+  // Load staff
+  const staffRes = await api.get(`/employees?page=1&per_page=100&home_id=${homeId}`);
+  if (!staffRes?.success || !staffRes.data.length) {
+    document.getElementById('home-staff-content').innerHTML = '<div class="empty-state"><p>No staff found</p></div>';
+  } else {
+    const rows = staffRes.data.map(s => `<div style="padding:8px 0;border-bottom:1px solid var(--border)"><div class="font-semibold">${s.first_name} ${s.last_name}</div><div class="text-xs text-muted">${s.employee_number}</div></div>`).join('');
+    document.getElementById('home-staff-content').innerHTML = `<div>${rows}</div>`;
+  }
+
+  // Load children
+  const chRes = await api.get(`/children?page=1&per_page=100&home_id=${homeId}`);
+  if (!chRes?.success || !chRes.data.length) {
+    document.getElementById('home-children-content').innerHTML = '<div class="empty-state"><p>No children found</p></div>';
+  } else {
+    const rows = chRes.data.map(c => `<div style="padding:8px 0;border-bottom:1px solid var(--border)"><div class="font-semibold">${c.first_name} ${c.last_name}</div><div class="text-xs text-muted">${c.child_number} · ${c.current_school||''}</div></div>`).join('');
+    document.getElementById('home-children-content').innerHTML = `<div>${rows}</div>`;
+  }
+
+  // Load financials, assets, vehicles, food programs
+  (async () => {
+    // Financials — render list and use modal form for create/update
+    const finWrap = document.getElementById('home-tab-financial');
+    finWrap.innerHTML = '<div class="loading-center"><div class="spinner"></div></div>';
+    const finRes = await api.get(`/homes/${homeId}/financials`);
+    const renderFinEmpty = () => `<div class="empty-state"><p>No financial records</p><div style="margin-top:12px"><button class="btn btn-primary btn-sm" onclick="showFinancialModal(${homeId})">+ Add Financial</button></div></div>`;
+
+    if (!finRes?.success || !finRes.data.length) {
+      finWrap.innerHTML = renderFinEmpty();
+    } else {
+      const rows = finRes.data.map(f => `
+        <div style="padding:8px 0;border-bottom:1px solid var(--border)">
+          <div class="d-flex justify-between">
+            <div>
+              <div class="font-semibold">${(f.type||'').toUpperCase()} — KES ${Number(f.amount).toLocaleString()}</div>
+              <div class="text-xs text-muted">${f.entry_date || ''}</div>
+              <div class="text-xs">${f.notes||''}</div>
+            </div>
+            <div>
+              <button class="btn btn-secondary btn-sm" onclick="showFinancialModal(${homeId}, ${f.id})">Edit</button>
+              <button class="btn btn-danger btn-sm" onclick="(async ()=>{ if(!confirm('Delete this record?')) return; const res = await api.delete('/homes/${homeId}/financials/' + ${f.id}); if(res?.success){ Toast.success('Deleted'); document.getElementById('home-details-modal').remove(); showHomeDetails(${homeId}); } else Toast.error('Error', res?.message); })()">Delete</button>
+            </div>
+          </div>
+        </div>`).join('');
+      finWrap.innerHTML = `<div style="margin-bottom:12px"><button class="btn btn-primary btn-sm" onclick="showFinancialModal(${homeId})">+ Add Financial</button></div>${rows}`;
+    }
+
+    // Assets
+    const assetsWrap = document.getElementById('home-tab-assets');
+    assetsWrap.innerHTML = '<div class="loading-center"><div class="spinner"></div></div>';
+    const assetsRes = await api.get(`/homes/${homeId}/assets`);
+    if (!assetsRes?.success || !assetsRes.data.length) {
+      assetsWrap.innerHTML = `<div class="empty-state"><p>No assets recorded</p><div style="margin-top:12px"><button class="btn btn-primary btn-sm" onclick="(async()=>{const name=prompt('Asset name'); if(!name) return; const val=prompt('Value (optional)'); const res=await api.post('/homes/${homeId}/assets',{name, value: val}); if(res?.success){Toast.success('Saved'); document.getElementById('home-details-modal').remove(); showHomeDetails(${homeId});} else Toast.error('Error',res?.message);})()">+ Add Asset</button></div></div>`;
+    } else {
+      const rows = assetsRes.data.map(a => `<div style="padding:8px 0;border-bottom:1px solid var(--border)"><div class="d-flex justify-between"><div><div class="font-semibold">${a.name}</div><div class="text-xs text-muted">Value: KES ${Number(a.value||0).toLocaleString()}</div><div class="text-xs">${a.notes||''}</div></div><div><button class="btn btn-secondary btn-sm" onclick="(async ()=>{ if(confirm('Delete this asset?')){ const res = await api.delete('/homes/${homeId}/assets/'+${'`'+a.id+'`'}); if(res?.success){ Toast.success('Deleted'); document.getElementById('home-details-modal').remove(); showHomeDetails(${homeId}); } else Toast.error('Error', res?.message); } })()">Delete</button></div></div></div>`).join('');
+      assetsWrap.innerHTML = `<div style="margin-bottom:12px"><button class="btn btn-primary btn-sm" onclick="(async()=>{const name=prompt('Asset name'); if(!name) return; const val=prompt('Value (optional)'); const res=await api.post('/homes/${homeId}/assets',{name, value: val}); if(res?.success){Toast.success('Saved'); document.getElementById('home-details-modal').remove(); showHomeDetails(${homeId});} else Toast.error('Error',res?.message);})()">+ Add Asset</button></div>${rows}`;
+    }
+
+    // Vehicles
+    const vehWrap = document.getElementById('home-tab-vehicles');
+    vehWrap.innerHTML = '<div class="loading-center"><div class="spinner"></div></div>';
+    const vehRes = await api.get(`/homes/${homeId}/vehicles`);
+    if (!vehRes?.success || !vehRes.data.length) {
+      vehWrap.innerHTML = `<div class="empty-state"><p>No vehicles recorded</p><div style="margin-top:12px"><button class="btn btn-primary btn-sm" onclick="(async()=>{const reg=prompt('Registration number'); if(!reg) return; const make=prompt('Make (optional)'); const model=prompt('Model (optional)'); const res=await api.post('/homes/${homeId}/vehicles',{registration:reg, make, model}); if(res?.success){Toast.success('Saved'); document.getElementById('home-details-modal').remove(); showHomeDetails(${homeId});} else Toast.error('Error',res?.message);})()">+ Add Vehicle</button></div></div>`;
+    } else {
+      const rows = vehRes.data.map(v => `<div style="padding:8px 0;border-bottom:1px solid var(--border)"><div class="d-flex justify-between"><div><div class="font-semibold">${v.registration || (v.make+' '+v.model)}</div><div class="text-xs text-muted">Value: KES ${Number(v.value||0).toLocaleString()}</div><div class="text-xs">${v.notes||''}</div></div><div><button class="btn btn-secondary btn-sm" onclick="(async ()=>{ if(confirm('Delete this vehicle?')){ const res = await api.delete('/homes/${homeId}/vehicles/'+${'`'+v.id+'`'}); if(res?.success){ Toast.success('Deleted'); document.getElementById('home-details-modal').remove(); showHomeDetails(${homeId}); } else Toast.error('Error', res?.message); } })()">Delete</button></div></div></div>`).join('');
+      vehWrap.innerHTML = `<div style="margin-bottom:12px"><button class="btn btn-primary btn-sm" onclick="(async()=>{const reg=prompt('Registration number'); if(!reg) return; const make=prompt('Make (optional)'); const model=prompt('Model (optional)'); const res=await api.post('/homes/${homeId}/vehicles',{registration:reg, make, model}); if(res?.success){Toast.success('Saved'); document.getElementById('home-details-modal').remove(); showHomeDetails(${homeId});} else Toast.error('Error',res?.message);})()">+ Add Vehicle</button></div>${rows}`;
+    }
+
+    // Food programs
+    const foodWrap = document.getElementById('home-tab-food');
+    foodWrap.innerHTML = '<div class="loading-center"><div class="spinner"></div></div>';
+    const foodRes = await api.get(`/homes/${homeId}/food-program`);
+    if (!foodRes?.success || !foodRes.data.length) {
+      foodWrap.innerHTML = `<div class="empty-state"><p>No food programmes recorded</p><div style="margin-top:12px"><button class="btn btn-primary btn-sm" onclick="(async()=>{const name=prompt('Programme name'); if(!name) return; const start=prompt('Start date (YYYY-MM-DD)'); const end=prompt('End date (YYYY-MM-DD)'); const res=await api.post('/homes/${homeId}/food-program',{name, start_date:start, end_date:end}); if(res?.success){Toast.success('Saved'); document.getElementById('home-details-modal').remove(); showHomeDetails(${homeId});} else Toast.error('Error',res?.message);})()">+ Add Food Programme</button></div></div>`;
+    } else {
+      const rows = foodRes.data.map(f => `<div style="padding:8px 0;border-bottom:1px solid var(--border)"><div class="d-flex justify-between"><div><div class="font-semibold">${f.name}</div><div class="text-xs text-muted">${f.start_date||''} → ${f.end_date||''}</div><div class="text-xs">${f.description||''}</div></div><div><button class="btn btn-secondary btn-sm" onclick="(async ()=>{ if(confirm('Delete this programme?')){ const res = await api.delete('/homes/${homeId}/food-program/'+${'`'+f.id+'`'}); if(res?.success){ Toast.success('Deleted'); document.getElementById('home-details-modal').remove(); showHomeDetails(${homeId}); } else Toast.error('Error', res?.message); } })()">Delete</button></div></div></div>`).join('');
+      foodWrap.innerHTML = `<div style="margin-bottom:12px"><button class="btn btn-primary btn-sm" onclick="(async()=>{const name=prompt('Programme name'); if(!name) return; const start=prompt('Start date (YYYY-MM-DD)'); const end=prompt('End date (YYYY-MM-DD)'); const res=await api.post('/homes/${homeId}/food-program',{name, start_date:start, end_date:end}); if(res?.success){Toast.success('Saved'); document.getElementById('home-details-modal').remove(); showHomeDetails(${homeId});} else Toast.error('Error',res?.message);})()">+ Add Food Programme</button></div>${rows}`;
+    }
+  })();
+}
+
 async function submitCreateHome() {
   const form = document.getElementById('add-home-form');
   const data = Object.fromEntries(new FormData(form).entries());
@@ -994,6 +1177,10 @@ async function submitCreateHome() {
   Toast.success('Home created', 'New home was saved');
   document.getElementById('add-home-modal').remove();
   loadHomes(homePage, '');
+  // If director is viewing dashboard, refresh it to show new home immediately
+  if (currentPage && currentPage.startsWith('/dashboard')) {
+    renderDashboard();
+  }
 }
 
 async function showAssignManager(homeId) {
@@ -1025,6 +1212,80 @@ async function submitAssignManager(homeId) {
   loadHomes(homePage, '');
 }
 
+// Financial modal: show and submit
+window.showFinancialModal = async function(homeId, fid = null) {
+  // If editing, fetch the record
+  let record = null;
+  if (fid) {
+    const res = await api.get(`/homes/${homeId}/financials`);
+    if (res?.success) record = res.data.find(r => Number(r.id) === Number(fid)) || null;
+  }
+
+  const amount = record ? record.amount : '';
+  const currency = record ? (record.currency || 'USD') : 'USD';
+  const entry_date = record ? (record.entry_date || '') : '';
+  const type = record ? (record.type || '') : '';
+  const notes = record ? (record.notes || '') : '';
+
+  document.body.insertAdjacentHTML('beforeend', `
+    <div class="modal-overlay" id="financial-modal">
+      <div class="modal modal-sm">
+        <div class="modal-header"><div class="modal-title">${fid ? 'Edit' : 'Add'} Financial Record</div><button class="modal-close" onclick="document.getElementById('financial-modal').remove()">×</button></div>
+        <div class="modal-body">
+          <form id="financial-form">
+            <input type="hidden" name="fid" value="${fid||''}">
+            <div class="form-group"><label>Amount *</label><input name="amount" type="number" step="0.01" required value="${amount}"></div>
+            <div class="form-group"><label>Currency</label><input name="currency" value="${currency}" maxlength="8"></div>
+            <div class="form-group"><label>Date *</label><input name="entry_date" type="date" required value="${entry_date}"></div>
+            <div class="form-group"><label>Type *</label><select name="type" required>
+              <option value="">Select…</option>
+              <option value="income" ${type==='income'?'selected':''}>Income</option>
+              <option value="expenditure" ${type==='expenditure'?'selected':''}>Expenditure</option>
+              <option value="adjustment" ${type==='adjustment'?'selected':''}>Adjustment</option>
+            </select></div>
+            <div class="form-group"><label>Notes</label><textarea name="notes" style="height:80px">${notes}</textarea></div>
+            <div id="financial-form-error" style="color:#DC2626;font-size:13px;margin-top:8px;display:none"></div>
+          </form>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" onclick="document.getElementById('financial-modal').remove()">Cancel</button>
+          <button class="btn btn-primary" onclick="submitFinancialForm(${homeId})">${fid ? 'Save' : 'Create'}</button>
+        </div>
+      </div>
+    </div>`);
+};
+
+window.submitFinancialForm = async function(homeId) {
+  const form = document.getElementById('financial-form');
+  const errEl = document.getElementById('financial-form-error');
+  errEl.style.display = 'none'; errEl.textContent = '';
+  const data = Object.fromEntries(new FormData(form).entries());
+  // client-side validation
+  const amount = data.amount;
+  const entry_date = data.entry_date;
+  const type = data.type;
+  if (!amount || isNaN(Number(amount)) || Number(amount) <= 0) { errEl.style.display='block'; errEl.textContent='Please enter a valid amount greater than zero'; return; }
+  if (!entry_date) { errEl.style.display='block'; errEl.textContent='Please enter a valid date'; return; }
+  if (!type) { errEl.style.display='block'; errEl.textContent='Please select a type'; return; }
+
+  const fid = data.fid || null;
+  let res;
+  if (fid) {
+    // update
+    res = await api.put(`/homes/${homeId}/financials/${fid}`, { amount: data.amount, currency: data.currency, entry_date: data.entry_date, type: data.type, notes: data.notes });
+  } else {
+    res = await api.post(`/homes/${homeId}/financials`, { amount: data.amount, currency: data.currency, entry_date: data.entry_date, type: data.type, notes: data.notes });
+  }
+
+  if (!res?.success) {
+    errEl.style.display='block'; errEl.textContent = res?.message || 'Server error'; return;
+  }
+  Toast.success(fid ? 'Updated' : 'Created', 'Financial record saved');
+  document.getElementById('financial-modal').remove();
+  document.getElementById('home-details-modal').remove();
+  showHomeDetails(homeId);
+};
+
 /* ── Children ── */
 async function renderChildren() {
   setBreadcrumb('Children & Homes');
@@ -1035,6 +1296,7 @@ async function renderChildren() {
       <div><div class="page-title">Children & Homes</div><div class="page-subtitle">Child welfare management & records</div></div>
       <div class="page-actions">
         ${Auth.hasRole(['super_admin','hr_admin','child_welfare']) ? '<button class="btn btn-primary" onclick="showAddChild()">+ Add Child</button>' : ''}
+        ${Auth.hasRole(['super_admin','director']) ? '<button class="btn btn-secondary" style="margin-left:8px" onclick="showCreateHome()">+ Add Home</button>' : ''}
       </div>
     </div>
     <div class="stats-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:24px">
@@ -1124,6 +1386,53 @@ async function renderPayroll() {
       </table></div>
     </div>
   `);
+  // populate homes and designations
+  (async () => {
+    const homesRes = await api.get('/homes?page=1&per_page=200');
+    const homes = homesRes?.success ? homesRes.data : [];
+    const homeSel = document.getElementById('add-emp-home-select');
+    if (homeSel) {
+      homeSel.innerHTML = homes.length ? homes.map(h => `<option value="${h.id}">${h.name} ${h.city?('('+h.city+')'):''}</option>`).join('') : '<option value="">No homes available</option>';
+    }
+    const desRes = await api.get('/designations');
+    const des = desRes?.success ? desRes.data : [];
+    const desSel = document.getElementById('add-emp-designation-select');
+    if (desSel) {
+      desSel.innerHTML = des.length ? des.map(d => `<option value="${d.id}">${d.title}</option>`).join('') : '<option value="">No designations</option>';
+    }
+  })();
+}
+
+function showAddDesignation() {
+  document.body.insertAdjacentHTML('beforeend', `
+    <div class="modal-overlay" id="add-designation-modal">
+      <div class="modal modal-md">
+        <div class="modal-header"><div class="modal-title">Add Designation</div><button class="modal-close" onclick="document.getElementById('add-designation-modal').remove()">×</button></div>
+        <div class="modal-body">
+          <form id="add-designation-form">
+            <div class="form-grid">
+              <div class="form-group"><label>Title *</label><input name="title" required placeholder="e.g. Social Worker"></div>
+            </div>
+          </form>
+        </div>
+        <div class="modal-footer"><button class="btn btn-secondary" onclick="document.getElementById('add-designation-modal').remove()">Cancel</button><button class="btn btn-primary" onclick="submitAddDesignation()">Create</button></div>
+      </div>
+    </div>
+  `);
+}
+
+async function submitAddDesignation() {
+  const form = document.getElementById('add-designation-form');
+  const data = Object.fromEntries(new FormData(form).entries());
+  const res = await api.post('/designations', data);
+  if (!res?.success) { Toast.error('Error', res?.message || 'Failed to create designation'); return; }
+  Toast.success('Designation added', res.data?.title);
+  document.getElementById('add-designation-modal').remove();
+  // append to select
+  const sel = document.getElementById('add-emp-designation-select');
+  if (sel) {
+    const opt = document.createElement('option'); opt.value = res.data.id; opt.textContent = res.data.title; sel.appendChild(opt); sel.value = res.data.id;
+  }
 }
 
 async function runPayroll(id, name) {
@@ -1132,6 +1441,35 @@ async function runPayroll(id, name) {
   if (res?.success) { Toast.success('Payroll Processed', `${res.data.employees_processed} employees · Net KES ${Number(res.data.total_net_pay).toLocaleString()}`); renderPayroll(); }
   else Toast.error('Error', res?.message || 'Payroll failed');
 }
+
+// Export helpers for recent employees
+window.exportRecentEmployeesCSV = function(rows) {
+  if (!rows || !rows.length) { Toast.error('Export', 'No rows to export'); return; }
+  const cols = ['Employee','Employee Number','Department','Status','Hire Date','Email'];
+  const csv = [cols.join(',')].concat(rows.map(r => {
+    const esc = v => '"' + String((v===null||v===undefined)?'':v).replace(/"/g,'""') + '"';
+    return [r.name, r.employee_number, r.department||'', r.employment_status||'active', r.hire_date||'', r.email||''].map(esc).join(',');
+  })).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'recent_employees.csv'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  Toast.success('Export', 'CSV downloaded');
+};
+
+window.exportRecentEmployeesPDF = function(rows) {
+  if (!rows || !rows.length) { Toast.error('Export', 'No rows to export'); return; }
+  const tableRows = rows.map(r => `<tr><td>${r.name}</td><td>${r.employee_number}</td><td>${r.department||''}</td><td>${r.employment_status||'active'}</td><td>${r.hire_date||''}</td></tr>`).join('');
+  const html = `
+    <html><head><title>Recent Employees</title><style>table{width:100%;border-collapse:collapse}td,th{border:1px solid #ddd;padding:8px;font-size:12px}th{background:#f6f6f6}</style></head><body>
+      <h3>Recently Joined Employees</h3>
+      <table><thead><tr><th>Employee</th><th>No.</th><th>Department</th><th>Status</th><th>Hire Date</th></tr></thead><tbody>${tableRows}</tbody></table>
+    </body></html>`;
+  const w = window.open('', '_blank');
+  w.document.open(); w.document.write(html); w.document.close();
+  w.focus();
+  // let user print to PDF
+  setTimeout(()=>w.print(), 250);
+};
 
 async function approvePeriod(id) {
   const res = await api.post(`/payroll/periods/${id}/approve`, {});
@@ -1712,6 +2050,24 @@ window.addEventListener('popstate', () => {
   currentPage = path;
   renderPage(path);
   updateNavActive(path);
+});
+
+// Delegated handler for elements using `data-action` to invoke global functions
+document.addEventListener('click', (e) => {
+  const el = e.target.closest && e.target.closest('[data-action]');
+  if (!el) return;
+  const action = el.dataset.action;
+  if (!action) return;
+  const fn = window[action];
+  if (typeof fn === 'function') {
+    e.preventDefault();
+    try {
+      const args = el.dataset.args ? JSON.parse(el.dataset.args) : [];
+      fn.apply(window, args);
+    } catch (err) {
+      try { fn.call(window); } catch (err2) { console.error('Action handler error', err2); }
+    }
+  }
 });
 
 window.addEventListener('load', init);

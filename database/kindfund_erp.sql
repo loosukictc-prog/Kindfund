@@ -1,6 +1,7 @@
 -- ============================================================
 -- KINDFUND ERP & HR MANAGEMENT SYSTEM
--- Complete MySQL Schema v1.0
+-- Complete MySQL Schema v1.1 — Authoritative (57 tables)
+-- Generated: 2026-06-19
 -- ============================================================
 
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
@@ -83,7 +84,7 @@ CREATE TABLE `designations` (
 CREATE TABLE `cost_centers` (
   `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   `company_id` INT UNSIGNED NOT NULL,
-  `branch_id`  INT UNSIGNED,
+  `branch_id` INT UNSIGNED,
   `name` VARCHAR(150) NOT NULL,
   `code` VARCHAR(30) UNIQUE,
   `description` TEXT,
@@ -125,7 +126,7 @@ CREATE TABLE `role_permissions` (
 CREATE TABLE `users` (
   `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   `company_id` INT UNSIGNED NOT NULL,
-  `branch_id`  INT UNSIGNED,
+  `branch_id` INT UNSIGNED,
   `employee_id` INT UNSIGNED,
   `role_id` INT UNSIGNED NOT NULL,
   `name` VARCHAR(150) NOT NULL,
@@ -179,7 +180,7 @@ CREATE TABLE `refresh_tokens` (
 CREATE TABLE `employees` (
   `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   `company_id` INT UNSIGNED NOT NULL,
-  `branch_id`  INT UNSIGNED,
+  `branch_id` INT UNSIGNED,
   `department_id` INT UNSIGNED,
   `designation_id` INT UNSIGNED,
   `cost_center_id` INT UNSIGNED,
@@ -218,9 +219,9 @@ CREATE TABLE `employees` (
   `created_by` INT UNSIGNED,
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  FOREIGN KEY (`company_id`)    REFERENCES `companies`(`id`)    ON DELETE CASCADE,
-  FOREIGN KEY (`branch_id`)     REFERENCES `branches`(`id`)     ON DELETE SET NULL,
-  FOREIGN KEY (`department_id`) REFERENCES `departments`(`id`)  ON DELETE SET NULL,
+  FOREIGN KEY (`company_id`)     REFERENCES `companies`(`id`)    ON DELETE CASCADE,
+  FOREIGN KEY (`branch_id`)      REFERENCES `branches`(`id`)     ON DELETE SET NULL,
+  FOREIGN KEY (`department_id`)  REFERENCES `departments`(`id`)  ON DELETE SET NULL,
   FOREIGN KEY (`designation_id`) REFERENCES `designations`(`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
@@ -327,6 +328,7 @@ CREATE TABLE `payroll_periods` (
   `notes` TEXT,
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY `uq_payroll_period` (`company_id`, `period_month`, `period_year`),
   FOREIGN KEY (`company_id`) REFERENCES `companies`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
@@ -362,7 +364,6 @@ CREATE TABLE `payslips` (
   FOREIGN KEY (`employee_id`)       REFERENCES `employees`(`id`)       ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- Kenya KRA PAYE Tax Brackets (2024/2025)
 CREATE TABLE `tax_brackets` (
   `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   `company_id` INT UNSIGNED NOT NULL,
@@ -437,8 +438,8 @@ CREATE TABLE `leave_balances` (
   `balance_days` DECIMAL(5,1) GENERATED ALWAYS AS (entitled_days + carried_forward - used_days) STORED,
   `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY `emp_leave_year` (`employee_id`, `leave_type_id`, `year`),
-  FOREIGN KEY (`employee_id`)   REFERENCES `employees`(`id`)    ON DELETE CASCADE,
-  FOREIGN KEY (`leave_type_id`) REFERENCES `leave_types`(`id`)  ON DELETE CASCADE
+  FOREIGN KEY (`employee_id`)   REFERENCES `employees`(`id`)   ON DELETE CASCADE,
+  FOREIGN KEY (`leave_type_id`) REFERENCES `leave_types`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE `leave_requests` (
@@ -531,11 +532,12 @@ CREATE TABLE `homes` (
   `email` VARCHAR(150),
   `capacity` SMALLINT,
   `manager_id` INT UNSIGNED,
+  `monthly_budget` DECIMAL(14,2) DEFAULT NULL COMMENT 'Monthly operating budget',
   `is_active` TINYINT(1) DEFAULT 1,
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (`company_id`) REFERENCES `companies`(`id`) ON DELETE CASCADE,
   FOREIGN KEY (`branch_id`)  REFERENCES `branches`(`id`)  ON DELETE SET NULL,
-  FOREIGN KEY (`manager_id`) REFERENCES `users`(`id`) ON DELETE SET NULL
+  FOREIGN KEY (`manager_id`) REFERENCES `users`(`id`)     ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE `children` (
@@ -565,14 +567,14 @@ CREATE TABLE `children` (
   `medical_conditions` TEXT,
   `disability` TINYINT(1) DEFAULT 0,
   `disability_description` TEXT,
-  `hiv_status` ENUM('negative','positive','unknown','not_tested') DEFAULT 'unknown' COMMENT 'Highly restricted field',
+  `hiv_status` ENUM('negative','positive','unknown','not_tested') DEFAULT 'unknown' COMMENT 'Highly restricted',
   `blood_group` VARCHAR(10),
   `photo` VARCHAR(255),
   `notes` TEXT,
   `created_by` INT UNSIGNED,
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  FOREIGN KEY (`home_id`)    REFERENCES `homes`(`id`)    ON DELETE RESTRICT,
+  FOREIGN KEY (`home_id`)    REFERENCES `homes`(`id`)     ON DELETE RESTRICT,
   FOREIGN KEY (`company_id`) REFERENCES `companies`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
@@ -627,6 +629,66 @@ CREATE TABLE `child_case_notes` (
 ) ENGINE=InnoDB;
 
 -- ============================================================
+-- HOME MANAGEMENT SUBSYSTEMS
+-- ============================================================
+
+CREATE TABLE `home_financials` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `home_id` INT UNSIGNED NOT NULL,
+  `amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `currency` VARCHAR(8) DEFAULT 'KES',
+  `entry_date` DATE DEFAULT NULL,
+  `type` ENUM('income','expenditure','adjustment') DEFAULT NULL,
+  `notes` TEXT DEFAULT NULL,
+  `created_by` INT UNSIGNED DEFAULT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX (`home_id`),
+  FOREIGN KEY (`home_id`) REFERENCES `homes`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE `home_assets` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `home_id` INT UNSIGNED NOT NULL,
+  `name` VARCHAR(191) NOT NULL,
+  `value` DECIMAL(12,2) DEFAULT 0.00,
+  `purchased_at` DATE DEFAULT NULL,
+  `notes` TEXT DEFAULT NULL,
+  `created_by` INT UNSIGNED DEFAULT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX (`home_id`),
+  FOREIGN KEY (`home_id`) REFERENCES `homes`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE `home_vehicles` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `home_id` INT UNSIGNED NOT NULL,
+  `make` VARCHAR(100) DEFAULT NULL,
+  `model` VARCHAR(100) DEFAULT NULL,
+  `registration` VARCHAR(80) DEFAULT NULL,
+  `value` DECIMAL(12,2) DEFAULT 0.00,
+  `purchased_at` DATE DEFAULT NULL,
+  `notes` TEXT DEFAULT NULL,
+  `created_by` INT UNSIGNED DEFAULT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX (`home_id`),
+  FOREIGN KEY (`home_id`) REFERENCES `homes`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE `home_food_programs` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `home_id` INT UNSIGNED NOT NULL,
+  `name` VARCHAR(191) NOT NULL,
+  `description` TEXT DEFAULT NULL,
+  `start_date` DATE DEFAULT NULL,
+  `end_date` DATE DEFAULT NULL,
+  `status` ENUM('active','inactive','completed') DEFAULT 'active',
+  `created_by` INT UNSIGNED DEFAULT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX (`home_id`),
+  FOREIGN KEY (`home_id`) REFERENCES `homes`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- ============================================================
 -- EDUCATION
 -- ============================================================
 
@@ -656,6 +718,7 @@ CREATE TABLE `school_terms` (
   `start_date` DATE NOT NULL,
   `end_date` DATE NOT NULL,
   `is_active` TINYINT(1) DEFAULT 1,
+  UNIQUE KEY `uq_school_term` (`company_id`, `year`, `term_number`),
   FOREIGN KEY (`company_id`) REFERENCES `companies`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
@@ -735,6 +798,7 @@ CREATE TABLE `job_applications` (
   `interview_notes` TEXT,
   `score` TINYINT COMMENT '0-100',
   `applied_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY `uq_job_application` (`job_posting_id`, `email`),
   FOREIGN KEY (`job_posting_id`) REFERENCES `job_postings`(`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
@@ -775,174 +839,3 @@ CREATE TABLE `expense_requests` (
   FOREIGN KEY (`employee_id`) REFERENCES `employees`(`id`)  ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- ============================================================
--- ASSETS
--- ============================================================
-
-CREATE TABLE `assets` (
-  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  `company_id` INT UNSIGNED NOT NULL,
-  `branch_id` INT UNSIGNED,
-  `name` VARCHAR(150) NOT NULL,
-  `asset_tag` VARCHAR(80) UNIQUE,
-  `category` VARCHAR(80),
-  `description` TEXT,
-  `serial_number` VARCHAR(100),
-  `purchase_date` DATE,
-  `purchase_cost` DECIMAL(12,2),
-  `vendor` VARCHAR(150),
-  `warranty_expiry` DATE,
-  `condition` ENUM('new','good','fair','poor','disposed') DEFAULT 'good',
-  `status` ENUM('available','assigned','maintenance','disposed') DEFAULT 'available',
-  `assigned_to` INT UNSIGNED,
-  `assigned_date` DATE,
-  `location` VARCHAR(200),
-  `notes` TEXT,
-  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (`company_id`)  REFERENCES `companies`(`id`)  ON DELETE CASCADE,
-  FOREIGN KEY (`assigned_to`) REFERENCES `employees`(`id`)  ON DELETE SET NULL
-) ENGINE=InnoDB;
-
--- ============================================================
--- DOCUMENTS & NOTIFICATIONS
--- ============================================================
-
-CREATE TABLE `documents` (
-  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  `company_id` INT UNSIGNED NOT NULL,
-  `title` VARCHAR(200) NOT NULL,
-  `category` VARCHAR(80),
-  `file_path` VARCHAR(500) NOT NULL,
-  `file_size` INT UNSIGNED,
-  `mime_type` VARCHAR(100),
-  `tags` VARCHAR(300),
-  `version` VARCHAR(20) DEFAULT '1.0',
-  `access_level` ENUM('public','all_staff','hr_only','management','confidential') DEFAULT 'all_staff',
-  `expiry_date` DATE NULL,
-  `uploaded_by` INT UNSIGNED,
-  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (`company_id`) REFERENCES `companies`(`id`) ON DELETE CASCADE
-) ENGINE=InnoDB;
-
-CREATE TABLE `notifications` (
-  `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  `user_id` INT UNSIGNED NOT NULL,
-  `type` VARCHAR(80) NOT NULL,
-  `title` VARCHAR(200) NOT NULL,
-  `message` TEXT NOT NULL,
-  `data` JSON,
-  `read_at` TIMESTAMP NULL,
-  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE CASCADE,
-  INDEX `user_read` (`user_id`, `read_at`)
-) ENGINE=InnoDB;
-
--- ============================================================
--- AUDIT LOG
--- ============================================================
-
-CREATE TABLE `audit_logs` (
-  `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  `user_id` INT UNSIGNED,
-  `ip_address` VARCHAR(45),
-  `user_agent` VARCHAR(300),
-  `action` VARCHAR(80) NOT NULL,
-  `module` VARCHAR(80),
-  `record_type` VARCHAR(80),
-  `record_id` VARCHAR(80),
-  `old_values` JSON,
-  `new_values` JSON,
-  `description` TEXT,
-  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  INDEX `user_action` (`user_id`, `action`),
-  INDEX `module_record` (`module`, `record_type`, `record_id`)
-) ENGINE=InnoDB;
-
--- ============================================================
--- SEED DATA
--- ============================================================
-
-INSERT INTO `roles` (`name`, `slug`, `description`, `is_system`) VALUES
-('Super Admin',      'super_admin',     'Full system access',                    1),
-('HR Admin',         'hr_admin',        'Full HR module access',                 1),
-('HR Manager',       'hr_manager',      'HR management excluding settings',      1),
-('Payroll Officer',  'payroll_officer', 'Payroll processing and reports',        1),
-('Finance Officer',  'finance_officer', 'Financial reports and expense approvals',1),
-('Recruiter',        'recruiter',       'Recruitment module access',             1),
-('Dept Manager',     'dept_manager',    'Department-level management',           1),
-('Team Lead',        'team_lead',       'Team-level access',                     1),
-('Employee',         'employee',        'Self-service access',                   1),
-('Auditor',          'auditor',         'Read-only audit access',                1),
-('IT Admin',         'it_admin',        'System and user administration',        1),
-('Child Welfare',    'child_welfare',   'Child records and welfare management',  1),
-('Director',         'director',       'Strategic leadership and home oversight',1),
-('Home Manager',     'home_manager',   'Manages a children\'s home and staff', 1);
-
-INSERT INTO `companies` (`name`, `legal_name`, `registration_number`, `email`, `phone`, `address`, `city`, `country`, `currency`, `fiscal_year_start`) VALUES
-('Kindfund Children''s Home', 'Kindfund Children''s Home Organization', 'OP.218/051/01-114/7127', 'info@kindfund.com', '+254700000000', 'Northern Kenya', 'Nairobi', 'Kenya', 'KES', 1);
-
-INSERT INTO `branches` (`company_id`, `name`, `code`, `city`, `county`) VALUES
-(1, 'Head Office',       'HQ',  'Nairobi',  'Nairobi'),
-(1, 'Samburu Home',      'SBR', 'Samburu',  'Samburu'),
-(1, 'Marsabit Home',     'MSB', 'Marsabit', 'Marsabit'),
-(1, 'Turkana Home',      'TRK', 'Lodwar',   'Turkana'),
-(1, 'Isiolo Home',       'ISL', 'Isiolo',   'Isiolo');
-
-INSERT INTO `departments` (`company_id`, `name`, `code`) VALUES
-(1, 'Administration',       'ADMIN'),
-(1, 'Human Resources',      'HR'),
-(1, 'Finance',              'FIN'),
-(1, 'Child Welfare',        'CW'),
-(1, 'Education Support',    'EDU'),
-(1, 'Medical & Health',     'MED'),
-(1, 'Programs',             'PRG'),
-(1, 'ICT',                  'ICT');
-
--- Kenya KRA PAYE Tax Brackets (2024/2025 rates)
-INSERT INTO `tax_brackets` (`company_id`, `effective_from`, `min_income`, `max_income`, `rate`) VALUES
-(1, '2024-01-01', 0, 24000, 10.00),
-(1, '2024-01-01', 24001, 32333, 25.00),
-(1, '2024-01-01', 32334, 500000, 30.00),
-(1, '2024-01-01', 500001, 800000, 32.50),
-(1, '2024-01-01', 800001, NULL, 35.00);
-
--- Statutory Rates (2024)
-INSERT INTO `statutory_rates` (`company_id`, `type`, `employee_rate`, `employer_rate`, `min_contribution`, `max_contribution`, `effective_from`) VALUES
-(1, 'nssf',          0.06,   0.06,   600,  NULL, '2024-02-01'),
-(1, 'sha',           0.0275, 0.0275, 0,    NULL, '2024-10-01'),
-(1, 'housing_levy',  0.015,  0.015,  0,    NULL, '2023-03-01');
-
--- Leave Types
-INSERT INTO `leave_types` (`company_id`, `name`, `code`, `days_allowed`, `is_paid`, `carry_forward`, `accrual_type`) VALUES
-(1, 'Annual Leave',        'AL',  21, 1, 1, 'annual'),
-(1, 'Sick Leave',          'SL',  14, 1, 0, 'annual'),
-(1, 'Maternity Leave',     'ML',  90, 1, 0, 'none'),
-(1, 'Paternity Leave',     'PL',  14, 1, 0, 'none'),
-(1, 'Compassionate Leave', 'CL',   5, 1, 0, 'none'),
-(1, 'Study Leave',         'STL',  5, 0, 0, 'none'),
-(1, 'Unpaid Leave',        'UL',   0, 0, 0, 'none');
-
--- Admin user (password: Admin@2024!)
-INSERT INTO `users` (`company_id`, `branch_id`, `role_id`, `name`, `email`, `password`, `is_active`, `email_verified_at`) VALUES
-(1, 1, 1, 'System Administrator', 'admin@kindfund.com',
- '$argon2id$v=19$m=65536,t=4,p=1$c29tZXNhbHRoZXJl$hash_placeholder_change_on_install', 1, NOW());
-
--- Primary application users
-INSERT INTO `users` (`company_id`, `branch_id`, `role_id`, `name`, `email`, `password`, `is_active`, `email_verified_at`, `must_change_password`) VALUES
-(1, 1, 13, 'Director', 'director@kindfund.com', '$argon2id$v=19$m=65536,t=4,p=1$TGlQY1lQR2MyNmZvRVp3Sw$OQl073vqnJkagiwWWHnWTsss62/64yaO1uWLhvEGmHA', 1, NOW(), 1),
-(1, 1, 14, 'Home Manager', 'homemanager@kindfund.com', '$argon2id$v=19$m=65536,t=4,p=1$WWl3NVk4Y0RBWGlxYkNJRQ$LRrJ8YtcIYUWBPbEcOJnbStJryhieCmqJ15siVFGORE', 1, NOW(), 1);
-
--- Public holidays Kenya
-INSERT INTO `public_holidays` (`company_id`, `name`, `date`, `is_recurring`) VALUES
-(1, 'New Year''s Day',          '2025-01-01', 1),
-(1, 'Good Friday',              '2025-04-18', 0),
-(1, 'Easter Monday',            '2025-04-21', 0),
-(1, 'Labour Day',               '2025-05-01', 1),
-(1, 'Madaraka Day',             '2025-06-01', 1),
-(1, 'Utamaduni Day',            '2025-10-10', 1),
-(1, 'Mashujaa Day',             '2025-10-20', 1),
-(1, 'Jamhuri Day',              '2025-12-12', 1),
-(1, 'Christmas Day',            '2025-12-25', 1),
-(1, 'Boxing Day',               '2025-12-26', 1);
-
-COMMIT;

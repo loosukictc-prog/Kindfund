@@ -19,10 +19,10 @@ class UserController extends BaseController {
         if ($role) {
             return $role;
         }
-
         $roles = [
+            'super_admin' => ['Super Admin', 'Full system administrator with all permissions'],
             'director' => ['Director', 'Senior leadership role, can create home managers and assign homes'],
-            'home_manager' => ['Home Manager', 'Manages a home and its care team'],
+            'home_manager' => ['Manager', 'Manages a home and its care team'],
         ];
 
         if (!isset($roles[$roleSlug])) {
@@ -91,6 +91,10 @@ class UserController extends BaseController {
         }
 
         $roleSlug = trim($request->input('role'));
+        // Accept 'admin' as an alias for 'super_admin'
+        if ($roleSlug === 'admin') {
+            $roleSlug = 'super_admin';
+        }
         $allowedRoles = $currentUser['role'] === 'super_admin'
             ? ['director', 'home_manager']
             : ['home_manager'];
@@ -163,7 +167,7 @@ class UserController extends BaseController {
     public function adminChangePassword(Request $request, Response $response): never {
         $this->requireRole($request, $response, ['super_admin', 'director']);
 
-        $userId = (int)$request->route('id');
+        $userId = (int)$request->param('id');
         $errors = $request->validate(['password' => 'required|min:8']);
         if ($errors) {
             $this->error($response, 'Validation failed', 422, $errors);
@@ -184,7 +188,7 @@ class UserController extends BaseController {
     public function requirePasswordChange(Request $request, Response $response): never {
         $this->requireRole($request, $response, ['super_admin', 'director']);
 
-        $userId = (int)$request->route('id');
+        $userId = (int)$request->param('id');
         $require = $request->input('require');
         $requireFlag = ($require === null) ? 1 : ((bool)$require ? 1 : 0);
 
@@ -193,5 +197,33 @@ class UserController extends BaseController {
         AuditLogger::log('update', 'users', 'user', $userId, null, ['require' => $requireFlag], 'Toggled must_change_password flag');
 
         $this->success($response, ['must_change_password' => (bool)$requireFlag], 'User password change requirement updated');
+    }
+
+    /**
+     * Delete a user (super_admin only). Prevent deleting self.
+     */
+    public function destroy(Request $request, Response $response): never {
+        $this->requireRole($request, $response, ['super_admin']);
+        $userId = (int)$request->param('id');
+        $current = $this->currentUser($request);
+        if ($current && (int)($current['sub'] ?? 0) === $userId) {
+            $this->error($response, 'Cannot delete your own account', 400);
+        }
+
+        $exists = $this->db->fetchOne('SELECT id, email FROM users WHERE id = ?', [$userId]);
+        if (!$exists) {
+            $this->error($response, 'User not found', 404);
+        }
+
+        // Soft-delete: set is_active = 0 and replace email with a tombstone value
+        $tombstone = 'deleted+' . $userId . '+' . time() . '@removed';
+        $this->db->update('users', [
+            'is_active' => 0,
+            'email'     => $tombstone,
+        ], ['id' => $userId]);
+
+        AuditLogger::log('deactivate', 'users', 'user', $userId, $exists, null, 'User deactivated by admin');
+
+        $this->success($response, null, 'User deactivated');
     }
 }

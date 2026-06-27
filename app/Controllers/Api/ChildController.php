@@ -13,12 +13,17 @@ class ChildController extends BaseController {
     public function __construct() { $this->db = Database::getInstance(); }
 
     public function index(Request $request, Response $response): never {
-        $this->requireAuth($request, $response);
+        $user = $this->requireAuth($request, $response);
         [$page, $perPage, $offset] = $this->paginationParams($request);
 
         $search   = '%' . $request->query('search', '') . '%';
         $homeId   = $request->query('home_id');
         $status   = $request->query('status', 'active');
+
+        if ($user['role'] === 'home_manager') {
+            $managedHomeId = $this->db->fetchColumn("SELECT id FROM homes WHERE manager_id = ?", [$user['sub']]);
+            $homeId = $managedHomeId ?: -1;
+        }
 
         $params   = [$status, $search, $search];
         $homeFilter = '';
@@ -98,7 +103,7 @@ class ChildController extends BaseController {
     }
 
     public function store(Request $request, Response $response): never {
-        $this->requireRole($request, $response, ['super_admin','hr_admin','child_welfare']);
+        $this->requireRole($request, $response, ['super_admin','hr_admin','child_welfare','director']);
         $errors = $request->validate([
             'first_name'     => 'required|max:80',
             'last_name'      => 'required|max:80',
@@ -139,7 +144,7 @@ class ChildController extends BaseController {
     }
 
     public function update(Request $request, Response $response): never {
-        $this->requireRole($request, $response, ['super_admin','hr_admin','child_welfare']);
+        $this->requireRole($request, $response, ['super_admin','hr_admin','child_welfare','director']);
         $id  = (int)$request->param('id');
         $old = $this->db->fetchOne("SELECT * FROM children WHERE id = ?", [$id]);
         if (!$old) $this->error($response, 'Child not found', 404);

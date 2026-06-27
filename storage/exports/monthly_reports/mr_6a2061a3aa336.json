@@ -1,0 +1,39 @@
+{
+    "id": "mr_6a2061a3aa336",
+    "company_id": 1,
+    "period": "2026-06",
+    "status": "finalized",
+    "generated_at": "2026-06-03T19:17:23+02:00",
+    "executive_summary": "This is an auto-generated executive summary for 2026-06.",
+    "data": {
+        "budgets": [],
+        "payments": [],
+        "maintenance": [],
+        "proposals": []
+    },
+    "comments": [],
+    "history": [
+        {
+            "when": "2026-06-15T17:28:37+02:00",
+            "by": 3,
+            "action": "manager_submitted"
+        },
+        {
+            "when": "2026-06-19T15:46:02+02:00",
+            "by": 2,
+            "action": "director_request_changes"
+        },
+        {
+            "when": "2026-06-23T19:01:01+02:00",
+            "action": "finalized"
+        }
+    ],
+    "submitted_by": 3,
+    "submitted_at": "2026-06-15T17:28:37+02:00",
+    "director_notes": "",
+    "artifacts": {
+        "pdf": "mr_6a2061a3aa336.pdf",
+        "docx": "mr_6a2061a3aa336.docx"
+    },
+    "finalized_at": "2026-06-23T19:01:01+02:00"
+}

@@ -120,9 +120,10 @@
 
       <form id="loginForm" class="form" novalidate>
           <div class="form-group input-icon">
-            <label for="email">Username</label>
+            <label for="email">Email</label>
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" width="18" height="18"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8"/></svg>
-            <input id="email" name="email" type="text" inputmode="text" autocomplete="username" placeholder="Username" required aria-describedby="emailErr" />
+            <input id="email" name="email" type="email" inputmode="email" autocomplete="username" placeholder="Username" required aria-describedby="emailErr" />
+            <div class="muted" style="font-size:12px;margin-top:6px">Use your email (e.g., you@mail.com)</div>
             <div id="emailErr" class="error-text" aria-live="polite"></div>
           </div>
 
@@ -192,10 +193,22 @@
       else { eyeOpen.style.display = 'block'; eyeClosed.style.display = 'none'; }
     });
 
-    // Prevent redirect if already logged in
-    if (localStorage.getItem('kf_access_token')) {
-      window.location.href = '<?= $appUrl ?>/dashboard';
-    }
+    // Prevent redirect if already logged in — send to role-specific dashboard
+    (function() {
+      if (!localStorage.getItem('kf_access_token')) return;
+      try {
+        const u = JSON.parse(localStorage.getItem('kf_user') || '{}');
+        const roleMap = {
+          'director':       '/director/dashboard',
+          'home_manager':   '/manager/dashboard',
+          'super_admin':    '/admin/dashboard',
+          'finance_officer':'/finance/dashboard',
+        };
+        window.location.href = '<?= $appUrl ?>' + (roleMap[u.role] || '/dashboard');
+      } catch(e) {
+        window.location.href = '<?= $appUrl ?>/dashboard';
+      }
+    })();
 
     // Submit handler
     loginForm.addEventListener('submit', async (e) => {
@@ -229,7 +242,17 @@
         localStorage.setItem('kf_refresh_token', data.data.refresh_token);
         localStorage.setItem('kf_user', JSON.stringify(data.data.user));
 
-        window.location.href = '<?= $appUrl ?>/dashboard';
+        // Use server-provided role-specific redirect
+        const roleMap = {
+          'director':       '/director/dashboard',
+          'home_manager':   '/manager/dashboard',
+          'super_admin':    '/admin/dashboard',
+          'finance_officer':'/finance/dashboard',
+        };
+        const redirectPath = data.data.redirect_to
+          || roleMap[data.data.user?.role]
+          || '/dashboard';
+        window.location.href = '<?= $appUrl ?>' + redirectPath;
       } catch (err) {
         formError.textContent = 'Network error. Please try again.';
         loginBtn.disabled = false; spinner.style.display = 'none'; loginTxt.style.opacity = '1';

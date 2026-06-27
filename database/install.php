@@ -73,11 +73,71 @@ try {
     }
     echo "✓ Schema executed ({$count} statements)\n";
 
+    // Ensure a default company exists for initial users
+    $company = $pdo->query('SELECT id FROM companies ORDER BY id LIMIT 1')->fetch(PDO::FETCH_ASSOC);
+    if (!$company) {
+        $pdo->prepare('INSERT INTO companies (name, email, phone, country) VALUES (?, ?, ?, ?)')
+            ->execute(['Kindfund ERP', 'admin@kindfund.com', '0000000000', 'Kenya']);
+        $companyId = (int)$pdo->lastInsertId();
+        echo "✓ Created default company (ID {$companyId})\n";
+    } else {
+        $companyId = (int)$company['id'];
+        echo "✓ Using existing company ID {$companyId}\n";
+    }
+
+    // Ensure a default branch exists for the company
+    $branchStmt = $pdo->prepare('SELECT id FROM branches WHERE company_id = ? ORDER BY id LIMIT 1');
+    $branchStmt->execute([$companyId]);
+    $branch = $branchStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$branch) {
+        $pdo->prepare('INSERT INTO branches (company_id, name, code, city, is_active) VALUES (?, ?, ?, ?, 1)')
+            ->execute([$companyId, 'Head Office', 'HO', 'Nairobi']);
+        $branchId = (int)$pdo->lastInsertId();
+        echo "✓ Created default branch (ID {$branchId})\n";
+    } else {
+        $branchId = (int)$branch['id'];
+        echo "✓ Using existing branch ID {$branchId}\n";
+    }
+
+    // Ensure the Super Admin role exists
+    $adminRole = $pdo->prepare('SELECT id FROM roles WHERE slug = ?');
+    $adminRole->execute(['super_admin']);
+    $role = $adminRole->fetch(PDO::FETCH_ASSOC);
+    if (!$role) {
+        $pdo->prepare('INSERT INTO roles (name, slug, description, is_system) VALUES (?, ?, ?, 1)')
+            ->execute(['Super Admin', 'super_admin', 'Full system administrator with all permissions']);
+        $roleId = (int)$pdo->lastInsertId();
+        echo "✓ Created role: super_admin\n";
+    } else {
+        $roleId = (int)$role['id'];
+    }
+
     // Hash the default admin password
     $defaultPassword = 'Admin@2024!';
     $hash = password_hash($defaultPassword, PASSWORD_ARGON2ID, ['memory_cost' => 65536, 'time_cost' => 4, 'threads' => 1]);
 
-    $pdo->prepare("UPDATE users SET password = ? WHERE email = 'admin@kindfund.com'")->execute([$hash]);
+    $adminEmail = 'admin@kindfund.com';
+    $existingAdmin = $pdo->prepare('SELECT id FROM users WHERE email = ?');
+    $existingAdmin->execute([$adminEmail]);
+    if ($existingAdmin->fetch()) {
+        $pdo->prepare('UPDATE users SET company_id = ?, branch_id = ?, role_id = ?, password = ?, is_active = 1 WHERE email = ?')
+            ->execute([$companyId, $branchId, $roleId, $hash, $adminEmail]);
+        echo "✓ Admin user updated → {$adminEmail}\n";
+    } else {
+        $pdo->prepare(
+            'INSERT INTO users (company_id, branch_id, role_id, name, email, password, is_active, email_verified_at, must_change_password) VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), 1)'
+        )->execute([
+            $companyId,
+            $branchId,
+            $roleId,
+            'Admin',
+            $adminEmail,
+            $hash,
+            1,
+        ]);
+        echo "✓ Created admin user → {$adminEmail}\n";
+    }
+
     echo "✓ Admin password set → admin@kindfund.com / Admin@2024!\n";
 
     // Create storage directories

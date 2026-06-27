@@ -1,0 +1,165 @@
+[
+    {
+        "id": "mr_6a2061a3aa336",
+        "company_id": 1,
+        "period": "2026-06",
+        "status": "finalized",
+        "generated_at": "2026-06-03T19:17:23+02:00",
+        "executive_summary": "This is an auto-generated executive summary for 2026-06.",
+        "data": {
+            "budgets": [],
+            "payments": [],
+            "maintenance": [],
+            "proposals": []
+        },
+        "comments": [],
+        "history": [
+            {
+                "when": "2026-06-15T17:28:37+02:00",
+                "by": 3,
+                "action": "manager_submitted"
+            },
+            {
+                "when": "2026-06-19T15:46:02+02:00",
+                "by": 2,
+                "action": "director_request_changes"
+            },
+            {
+                "when": "2026-06-23T19:01:01+02:00",
+                "action": "finalized"
+            }
+        ],
+        "submitted_by": 3,
+        "submitted_at": "2026-06-15T17:28:37+02:00",
+        "director_notes": "",
+        "artifacts": {
+            "pdf": "mr_6a2061a3aa336.pdf",
+            "docx": "mr_6a2061a3aa336.docx"
+        },
+        "finalized_at": "2026-06-23T19:01:01+02:00"
+    },
+    {
+        "id": "mr_6a2065fc0c30c",
+        "company_id": 1,
+        "period": "2026-06",
+        "status": "draft",
+        "generated_at": "2026-06-03T19:35:56+02:00",
+        "executive_summary": "This is an auto-generated executive summary for 2026-06.",
+        "data": {
+            "budgets": [],
+            "payments": [],
+            "maintenance": [],
+            "proposals": []
+        },
+        "comments": [],
+        "history": []
+    },
+    {
+        "id": "mr_6a21656407539",
+        "company_id": 1,
+        "period": "2026-06",
+        "status": "director_approved",
+        "generated_at": "2026-06-04T13:45:40+02:00",
+        "executive_summary": "This is an auto-generated executive summary for 2026-06.",
+        "data": {
+            "budgets": [],
+            "payments": [],
+            "maintenance": [],
+            "proposals": []
+        },
+        "comments": [],
+        "history": [
+            {
+                "when": "2026-06-04T15:04:14+02:00",
+                "by": 9,
+                "action": "manager_submitted"
+            },
+            {
+                "when": "2026-06-04T15:11:51+02:00",
+                "by": 7,
+                "action": "director_approve"
+            }
+        ],
+        "submitted_by": 9,
+        "submitted_at": "2026-06-04T15:04:14+02:00",
+        "director_notes": ""
+    },
+    {
+        "id": "mr_6a301a332c376",
+        "company_id": 1,
+        "period": "2026-06",
+        "status": "draft",
+        "generated_at": "2026-06-15T17:28:51+02:00",
+        "executive_summary": "This is an auto-generated executive summary for 2026-06.",
+        "data": {
+            "budgets": [],
+            "payments": [],
+            "maintenance": [],
+            "proposals": []
+        },
+        "comments": [],
+        "history": []
+    },
+    {
+        "id": "mr_6a381a5d5eb85",
+        "company_id": 1,
+        "period": "2026-06",
+        "status": "draft",
+        "generated_at": "2026-06-21T19:07:41+02:00",
+        "executive_summary": "This is an auto-generated executive summary for 2026-06.",
+        "data": {
+            "budgets": [],
+            "payments": [],
+            "maintenance": [],
+            "proposals": []
+        },
+        "comments": [],
+        "history": []
+    },
+    {
+        "id": "mr_6a3844fbdd9b5",
+        "company_id": 1,
+        "period": "2026-06",
+        "status": "director_requested_changes",
+        "generated_at": "2026-06-21T22:09:31+02:00",
+        "executive_summary": "This is an auto-generated executive summary for 2026-06.",
+        "data": {
+            "budgets": [],
+            "payments": [],
+            "maintenance": [],
+            "proposals": []
+        },
+        "comments": [],
+        "history": [
+            {
+                "when": "2026-06-21T22:09:57+02:00",
+                "by": 5,
+                "action": "manager_submitted"
+            },
+            {
+                "when": "2026-06-21T22:38:31+02:00",
+                "by": 3,
+                "action": "director_request_changes"
+            }
+        ],
+        "submitted_by": 5,
+        "submitted_at": "2026-06-21T22:09:57+02:00",
+        "director_notes": ""
+    },
+    {
+        "id": "mr_6a3abbd463ecb",
+        "company_id": 1,
+        "period": "2026-06",
+        "status": "draft",
+        "generated_at": "2026-06-23T19:01:08+02:00",
+        "executive_summary": "This is an auto-generated executive summary for 2026-06.",
+        "data": {
+            "budgets": [],
+            "payments": [],
+            "maintenance": [],
+            "proposals": []
+        },
+        "comments": [],
+        "history": []
+    }
+]

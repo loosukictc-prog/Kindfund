@@ -23,13 +23,15 @@ class RecruitmentController extends BaseController {
 
         if ($status) { $where .= " AND jp.status = ?"; $params[] = $status; }
 
-        $total = $this->db->fetchColumn("SELECT COUNT(*) FROM job_postings jp {$where}", $params);
+        $total = $this->db->fetchColumn(
+            "SELECT COUNT(*) FROM job_postings jp {$where}", $params
+        );
 
         $items = $this->db->fetchAll(
             "SELECT jp.*, d.name AS department_name, des.title AS designation_title,
                     (SELECT COUNT(*) FROM job_applications ja WHERE ja.job_posting_id = jp.id) AS applications_count
              FROM job_postings jp
-             LEFT JOIN departments d ON d.id = jp.department_id
+             LEFT JOIN departments d   ON d.id = jp.department_id
              LEFT JOIN designations des ON des.id = jp.designation_id
              {$where}
              ORDER BY jp.created_at DESC

@@ -1,0 +1,16 @@
+{
+    "id": "mr_6a2065fc0c30c",
+    "company_id": 1,
+    "period": "2026-06",
+    "status": "draft",
+    "generated_at": "2026-06-03T19:35:56+02:00",
+    "executive_summary": "This is an auto-generated executive summary for 2026-06.",
+    "data": {
+        "budgets": [],
+        "payments": [],
+        "maintenance": [],
+        "proposals": []
+    },
+    "comments": [],
+    "history": []
+}
