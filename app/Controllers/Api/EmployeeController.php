@@ -68,9 +68,10 @@ class EmployeeController extends BaseController {
     }
 
     public function show(Request $request, Response $response): never {
-        $this->requireAuth($request, $response);
-        $id = (int)$request->param('id');
+        $user = $this->requireAuth($request, $response);
+        $id   = (int)$request->param('id');
 
+        // Company isolation — ensure employee belongs to caller's company
         $emp = $this->db->fetchOne(
             "SELECT e.*, d.name AS department_name, b.name AS branch_name,
                     des.title AS designation, c.name AS company_name,
@@ -81,8 +82,8 @@ class EmployeeController extends BaseController {
              LEFT JOIN designations des ON des.id = e.designation_id
              LEFT JOIN companies c    ON c.id = e.company_id
              LEFT JOIN employees m    ON m.id = e.reporting_manager_id
-             WHERE e.id = ?",
-            [$id]
+             WHERE e.id = ? AND e.company_id = ?",
+            [$id, $user['company']]
         );
         if (!$emp) $this->error($response, 'Employee not found', 404);
 

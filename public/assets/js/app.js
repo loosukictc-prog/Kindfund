@@ -4,31 +4,149 @@ const API = BASE_URL + '/api/v1';
 let currentUser = null;
 let currentPage = '';
 
-/* ── Auth Helpers ── */
-const Auth = {
-  token: () => localStorage.getItem('kf_access_token'),
-  user: () => { try { return JSON.parse(localStorage.getItem('kf_user') || 'null'); } catch { return null; } },
-  save: (data) => { localStorage.setItem('kf_access_token', data.access_token); localStorage.setItem('kf_refresh_token', data.refresh_token); localStorage.setItem('kf_user', JSON.stringify(data.user)); },
-  clear: () => { localStorage.removeItem('kf_access_token'); localStorage.removeItem('kf_refresh_token'); localStorage.removeItem('kf_user'); },
-  hasRole: (roles) => { const u = Auth.user(); if (!u) return false; const r = Array.isArray(roles) ? roles : [roles]; return r.includes(u.role); },
+/* ── XSS: safe HTML escaping ── */
+const esc = (v) => {
+  if (v === null || v === undefined) return '';
+  return String(v)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
 };
 
-/* ── API Client ── */
+/* ── Auth Helpers ── */
+const Auth = {
+  token:    () => localStorage.getItem('kf_access_token'),
+  refresh:  () => localStorage.getItem('kf_refresh_token'),
+  user:     () => { try { return JSON.parse(localStorage.getItem('kf_user') || 'null'); } catch { return null; } },
+  save:     (data) => {
+    localStorage.setItem('kf_access_token',  data.access_token);
+    localStorage.setItem('kf_refresh_token', data.refresh_token);
+    localStorage.setItem('kf_user',          JSON.stringify(data.user));
+  },
+  clear:    () => {
+    localStorage.removeItem('kf_access_token');
+    localStorage.removeItem('kf_refresh_token');
+    localStorage.removeItem('kf_user');
+  },
+  hasRole:  (roles) => {
+    const u = Auth.user();
+    if (!u) return false;
+    const r = Array.isArray(roles) ? roles : [roles];
+    return r.includes(u.role);
+  },
+  // Decode JWT expiry from payload (no lib needed — just base64)
+  isExpired: () => {
+    const t = Auth.token();
+    if (!t) return true;
+    try {
+      const parts = t.split('.');
+      if (parts.length !== 3) return true;
+      const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+      return !payload.exp || payload.exp < Math.floor(Date.now() / 1000) + 30;
+    } catch { return true; }
+  },
+};
+
+/* ── Token Refresh ── */
+let _refreshing = false;
+let _refreshQueue = [];
+
+async function refreshAccessToken() {
+  const rt = Auth.refresh();
+  if (!rt) { Auth.clear(); navigate('/login'); return false; }
+  try {
+    const res = await fetch(API + '/auth/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: rt }),
+    });
+    if (!res.ok) { Auth.clear(); navigate('/login'); return false; }
+    const data = await res.json();
+    if (data.success) {
+      localStorage.setItem('kf_access_token',  data.data.access_token);
+      localStorage.setItem('kf_refresh_token', data.data.refresh_token);
+      return true;
+    }
+    Auth.clear(); navigate('/login'); return false;
+  } catch { Auth.clear(); navigate('/login'); return false; }
+}
+
+/* ── API Client with auto-refresh ── */
 const api = {
   async request(method, path, body) {
+    // Proactively refresh if token is about to expire
+    if (Auth.isExpired() && path !== '/auth/refresh') {
+      if (_refreshing) {
+        // Queue this request until refresh completes
+        await new Promise(resolve => _refreshQueue.push(resolve));
+      } else {
+        _refreshing = true;
+        const ok = await refreshAccessToken();
+        _refreshing = false;
+        _refreshQueue.forEach(fn => fn());
+        _refreshQueue = [];
+        if (!ok) return null;
+      }
+    }
+
     const headers = { 'Content-Type': 'application/json' };
     if (Auth.token()) headers['Authorization'] = 'Bearer ' + Auth.token();
     const opts = { method, headers };
     if (body) opts.body = JSON.stringify(body);
-    const res = await fetch(API + path, opts);
-    if (res.status === 401) { Auth.clear(); navigate('/login'); return null; }
-    return res.json();
+
+    let res;
+    try {
+      res = await fetch(API + path, opts);
+    } catch (networkErr) {
+      // Network offline
+      OfflineBanner.show();
+      throw networkErr;
+    }
+
+    OfflineBanner.hide();
+
+    if (res.status === 401) {
+      // Try one token refresh on 401
+      const ok = await refreshAccessToken();
+      if (!ok) return null;
+      // Retry the original request once
+      opts.headers['Authorization'] = 'Bearer ' + Auth.token();
+      res = await fetch(API + path, opts);
+      if (res.status === 401) { Auth.clear(); navigate('/login'); return null; }
+    }
+
+    if (!res.ok && res.status >= 500) {
+      console.error('[API] Server error', res.status, path);
+    }
+
+    try { return await res.json(); }
+    catch { return { success: false, message: 'Invalid server response' }; }
   },
-  get:    (p)    => api.request('GET', p),
-  post:   (p, b) => api.request('POST', p, b),
-  put:    (p, b) => api.request('PUT', p, b),
+  get:    (p)    => api.request('GET',    p),
+  post:   (p, b) => api.request('POST',   p, b),
+  put:    (p, b) => api.request('PUT',    p, b),
   delete: (p)    => api.request('DELETE', p),
 };
+
+/* ── Offline Banner ── */
+const OfflineBanner = {
+  _el: null,
+  _get() {
+    if (!this._el) {
+      this._el = document.createElement('div');
+      this._el.className = 'offline-banner';
+      this._el.textContent = '⚠ No internet connection — changes may not be saved';
+      document.body.appendChild(this._el);
+    }
+    return this._el;
+  },
+  show() { this._get().classList.add('visible'); },
+  hide() { this._get().classList.remove('visible'); },
+};
+window.addEventListener('online',  () => OfflineBanner.hide());
+window.addEventListener('offline', () => OfflineBanner.show());
 
 /* ── Toast ── */
 const Toast = {
@@ -129,49 +247,53 @@ function renderLayout() {
   ).join('');
 
   document.getElementById('app-root').innerHTML = `
+    <a href="#main-content" class="skip-link">Skip to main content</a>
     <div class="app-layout">
       <aside class="sidebar" id="sidebar">
         <div class="sidebar-brand">
           <div class="brand-icon">KF</div>
-          <div class="brand-text">${isDirector ? 'Director Portal' : 'Kindfund ERP'}<small>${isDirector ? 'National Oversight' : 'HR & Operations'}</small></div>
+          <div class="brand-text">${isDirector ? 'Director Portal' : 'Kindfund ERP'}<small>${isDirector ? 'National Oversight' : 'HR &amp; Operations'}</small></div>
         </div>
-        <nav class="sidebar-nav">
+        <nav class="sidebar-nav" aria-label="Main navigation">
           <div class="nav-section">${isDirector ? 'Operations' : 'Main Menu'}</div>
           ${navHtml}
         </nav>
         <div class="sidebar-footer">
-          <div class="user-card" onclick="showUserMenu()">
-            <div class="user-avatar avatar-text avatar-sm">${getInitials(u.name)}</div>
+          <div class="user-card" onclick="showUserMenu()" role="button" tabindex="0" aria-label="User menu">
+            <div class="user-avatar avatar-text avatar-sm">${esc(getInitials(u.name))}</div>
             <div class="user-info">
-              <div class="name truncate">${u.name || 'User'}</div>
-              <div class="role truncate">${u.role_name || u.role || ''}</div>
+              <div class="name truncate">${esc(u.name || 'User')}</div>
+              <div class="role truncate">${esc(u.role_name || u.role || '')}</div>
             </div>
-            <span style="color:rgba(255,255,255,.4);font-size:16px">⋮</span>
+            <span style="color:rgba(255,255,255,.4);font-size:16px" aria-hidden="true">⋮</span>
           </div>
         </div>
       </aside>
       <div class="main-content" id="main-content">
-        <header class="topbar">
+        <header class="topbar" role="banner">
           <div class="topbar-left">
-            <button class="toggle-sidebar" onclick="toggleSidebar()" title="Toggle sidebar">
-              <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            <button class="toggle-sidebar" onclick="toggleSidebar()" title="Toggle sidebar" aria-label="Toggle sidebar" aria-expanded="true">
+              <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
             </button>
-            <div class="page-breadcrumb" id="breadcrumb">Dashboard</div>
+            <div class="page-breadcrumb" id="breadcrumb" aria-live="polite">Dashboard</div>
           </div>
           <div class="topbar-right">
-            <button class="topbar-btn" onclick="toggleTheme()" title="Toggle theme" id="theme-btn">🌙</button>
-            <button class="topbar-btn" title="Notifications">
-              🔔<span class="notif-dot"></span>
+            <span class="rt-badge" id="rt-indicator" title="Live data updates active">
+              <span class="rt-dot"></span>Live
+            </span>
+            <button class="topbar-btn" onclick="toggleTheme()" title="Toggle theme" id="theme-btn" aria-label="Toggle dark mode">🌙</button>
+            <button class="topbar-btn" title="Notifications" aria-label="Notifications" id="notif-btn">
+              🔔<span class="notif-dot" id="notif-dot" style="display:none"></span>
             </button>
-            <button class="topbar-btn" onclick="handleLogout()" title="Logout">🚪</button>
+            <button class="topbar-btn" onclick="handleLogout()" title="Logout" aria-label="Logout">🚪</button>
           </div>
         </header>
-        <main class="page-content" id="page-content">
-          <div class="loading-center"><div class="spinner spinner-lg"></div></div>
+        <main class="page-content" id="page-content" role="main">
+          <div class="loading-center"><div class="spinner spinner-lg" aria-label="Loading"></div></div>
         </main>
       </div>
     </div>
-    <div class="toast-container" id="toast-container"></div>
+    <div class="toast-container" id="toast-container" aria-live="assertive" aria-atomic="true"></div>
   `;
   Toast.init();
   applyTheme();
@@ -275,15 +397,15 @@ function renderDirectorDashboard(d) {
   const homeMetrics = homePerformance.map(h => `
     <div class="perf-card">
       <div class="d-flex justify-between align-items-center mb-12">
-        <div><div class="font-semibold">${h.name}</div><div class="text-xs text-muted">${h.manager}</div></div>
-        <span class="badge ${h.utilization > 90 ? 'badge-danger' : h.utilization > 75 ? 'badge-warning' : 'badge-success'}">${h.utilization}% spent</span>
+        <div><div class="font-semibold">${esc(h.name)}</div><div class="text-xs text-muted">${esc(h.manager)}</div></div>
+        <span class="badge ${h.utilization > 90 ? 'badge-danger' : h.utilization > 75 ? 'badge-warning' : 'badge-success'}">${esc(h.utilization)}% spent</span>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
-        <div><div class="text-xs text-muted">Children</div><div class="font-semibold text-lg">${h.children}</div></div>
-        <div><div class="text-xs text-muted">Budget Remaining</div><div class="font-semibold text-lg">KES ${Math.max(0, h.budget - h.spent).toLocaleString()}</div></div>
+        <div><div class="text-xs text-muted">Children</div><div class="font-semibold text-lg">${esc(h.children)}</div></div>
+        <div><div class="text-xs text-muted">Budget Remaining</div><div class="font-semibold text-lg">KES ${esc(Math.max(0, h.budget - h.spent).toLocaleString())}</div></div>
       </div>
-      <div class="progress" style="height:8px;border-radius:4px;background:var(--bg-light)">
-        <div style="height:100%;width:${h.utilization}%;background:${h.utilization > 90 ? '#DC2626' : h.utilization > 75 ? '#F59E0B' : '#10B981'};border-radius:4px"></div>
+      <div class="progress" style="height:8px;border-radius:4px;background:var(--border)">
+        <div style="height:100%;width:${Math.min(100, h.utilization)}%;background:${h.utilization > 90 ? '#DC2626' : h.utilization > 75 ? '#F59E0B' : '#10B981'};border-radius:4px"></div>
       </div>
     </div>
   `).join('');
@@ -489,14 +611,14 @@ function renderStandardDashboard(d) {
 
   const recentHtml = (d.recent_employees || []).map(e => `
     <tr>
-      <td><div class="d-flex align-center gap-8"><div class="avatar-text avatar-sm">${getInitials(e.name)}</div><div><div class="font-semibold text-sm">${e.name}</div><div class="text-xs text-muted">${e.employee_number}</div></div></div></td>
-      <td class="text-sm">${e.department || '—'}</td>
+      <td><div class="d-flex align-center gap-8"><div class="avatar-text avatar-sm">${esc(getInitials(e.name))}</div><div><div class="font-semibold text-sm">${esc(e.name)}</div><div class="text-xs text-muted">${esc(e.employee_number)}</div></div></div></td>
+      <td class="text-sm">${esc(e.department || '—')}</td>
       <td><div class="badge badge-success">Active</div></td>
-      <td class="text-sm text-muted">${e.hire_date || ''}</td>
+      <td class="text-sm text-muted">${esc(e.hire_date || '')}</td>
       <td class="text-right">
-        <button class="btn btn-secondary btn-xs" onclick="viewEmployee(${e.id})">View</button>
-        <button class="btn btn-warning btn-xs" onclick="showEditEmployee(${e.id})">Edit</button>
-        <button class="btn btn-danger btn-xs" onclick="(async()=>{ if(!confirm('Terminate employee?')) return; const res = await api.post('/employees/${e.id}/terminate', { reason: 'Terminated via dashboard' }); if(res?.success){ Toast.success('Terminated'); renderDashboard(); } else Toast.error('Error', res?.message); })()">Delete</button>
+        <button class="btn btn-secondary btn-xs" onclick="viewEmployee(${Number(e.id)})">View</button>
+        <button class="btn btn-warning btn-xs" onclick="showEditEmployee(${Number(e.id)})">Edit</button>
+        <button class="btn btn-danger btn-xs" onclick="confirmTerminate(${Number(e.id)})">Terminate</button>
       </td>
     </tr>`).join('') || '<tr><td colspan="5" class="text-center text-muted" style="padding:20px">No recent employees</td></tr>';
 
@@ -620,18 +742,18 @@ async function loadEmployees() {
 
   const rows = data.map(e => `
     <tr>
-      <td><div class="d-flex align-center gap-12"><div class="avatar-text avatar-sm">${getInitials(e.first_name+' '+e.last_name)}</div>
-        <div><div class="font-semibold text-sm">${e.first_name} ${e.last_name}</div><div class="text-xs text-muted">${e.employee_number}</div></div></div></td>
-      <td class="text-sm">${e.department_name || '—'}</td>
-      <td class="text-sm">${e.branch_name || '—'}</td>
-      <td class="text-sm">${e.designation || '—'}</td>
-      <td class="text-sm">${e.employment_type?.replace('_',' ') || ''}</td>
-      <td><span class="badge ${e.employment_status==='active'?'badge-success':'badge-default'}">${e.employment_status}</span></td>
-      <td class="text-sm text-muted">${e.hire_date || ''}</td>
+      <td><div class="d-flex align-center gap-12"><div class="avatar-text avatar-sm">${esc(getInitials(e.first_name+' '+e.last_name))}</div>
+        <div><div class="font-semibold text-sm">${esc(e.first_name)} ${esc(e.last_name)}</div><div class="text-xs text-muted">${esc(e.employee_number)}</div></div></div></td>
+      <td class="text-sm">${esc(e.department_name || '—')}</td>
+      <td class="text-sm">${esc(e.branch_name || '—')}</td>
+      <td class="text-sm">${esc(e.designation || '—')}</td>
+      <td class="text-sm">${esc((e.employment_type || '').replace('_',' '))}</td>
+      <td><span class="badge ${e.employment_status==='active'?'badge-success':'badge-default'}">${esc(e.employment_status)}</span></td>
+      <td class="text-sm text-muted">${esc(e.hire_date || '')}</td>
       <td class="text-right">
-        <button class="btn btn-secondary btn-xs" onclick="viewEmployee(${e.id})">View</button>
-        ${Auth.hasRole(['super_admin','hr_admin','hr_manager','admin']) ? `<button class="btn btn-warning btn-xs" onclick="showEditEmployee(${e.id})">Edit</button>` : ''}
-        ${Auth.hasRole(['super_admin','hr_admin']) ? `<button class="btn btn-danger btn-xs" onclick="if(confirm('Terminate employee?')){ api.post('/employees/${e.id}/terminate', { reason: 'Terminated via UI' }).then(res=>{ if(res?.success){ Toast.success('Terminated'); loadEmployees(); } else Toast.error('Error', res?.message); }); }">Delete</button>` : ''}
+        <button class="btn btn-secondary btn-xs" onclick="viewEmployee(${Number(e.id)})">View</button>
+        ${Auth.hasRole(['super_admin','hr_admin','hr_manager','admin']) ? `<button class="btn btn-warning btn-xs" onclick="showEditEmployee(${Number(e.id)})">Edit</button>` : ''}
+        ${Auth.hasRole(['super_admin','hr_admin']) ? `<button class="btn btn-danger btn-xs" onclick="confirmTerminate(${Number(e.id)})">Terminate</button>` : ''}
       </td>
     </tr>`).join('');
 
@@ -661,9 +783,9 @@ async function viewEmployee(id) {
       <div class="modal modal-lg">
         <div class="modal-header">
           <div class="d-flex align-center gap-12">
-            <div class="avatar-text avatar-lg">${getInitials(e.first_name+' '+e.last_name)}</div>
-            <div><div class="modal-title">${e.first_name} ${e.middle_name||''} ${e.last_name}</div>
-            <div class="text-sm text-muted">${e.employee_number} · ${e.designation||''}</div></div>
+            <div class="avatar-text avatar-lg">${esc(getInitials(e.first_name+' '+e.last_name))}</div>
+            <div><div class="modal-title">${esc(e.first_name)} ${esc(e.middle_name||'')} ${esc(e.last_name)}</div>
+            <div class="text-sm text-muted">${esc(e.employee_number)} · ${esc(e.designation||'')}</div></div>
           </div>
           <button class="modal-close" onclick="document.getElementById('emp-modal').remove()">×</button>
         </div>
@@ -688,16 +810,16 @@ async function viewEmployee(id) {
               </div>` : ''}
           </div>
           <div id="emp-tab-docs" class="hidden">
-            ${(e.documents||[]).map(d=>`<div style="padding:10px 0;border-bottom:1px solid var(--border-light)" class="d-flex justify-between align-center"><span class="text-sm">${d.title}</span><span class="badge badge-info">${d.document_type}</span></div>`).join('') || '<div class="empty-state" style="padding:24px"><p>No documents uploaded</p></div>'}
+            ${(e.documents||[]).map(d=>`<div style="padding:10px 0;border-bottom:1px solid var(--border-light)" class="d-flex justify-between align-center"><span class="text-sm">${esc(d.title)}</span><span class="badge badge-info">${esc(d.document_type)}</span></div>`).join('') || '<div class="empty-state" style="padding:24px"><p>No documents uploaded</p></div>'}
           </div>
           <div id="emp-tab-bank" class="hidden">
-            ${(e.bank_accounts||[]).map(b=>`<div class="card" style="margin-bottom:10px;padding:14px"><div class="font-semibold text-sm">${b.bank_name}</div><div class="text-xs text-muted">${b.account_name} · ${b.account_number}</div></div>`).join('') || '<div class="empty-state" style="padding:24px"><p>No bank accounts</p></div>'}
+            ${(e.bank_accounts||[]).map(b=>`<div class="card" style="margin-bottom:10px;padding:14px"><div class="font-semibold text-sm">${esc(b.bank_name)}</div><div class="text-xs text-muted">${esc(b.account_name)} · ${esc(b.account_number)}</div></div>`).join('') || '<div class="empty-state" style="padding:24px"><p>No bank accounts</p></div>'}
           </div>
         </div>
         <div class="modal-footer">
           ${Auth.hasRole(['super_admin','hr_admin','hr_manager','admin']) ? `
-            <button class="btn btn-warning btn-sm" onclick="showEditEmployee(${e.id})">Edit Profile</button>
-            <button class="btn btn-danger btn-sm" onclick="confirmTerminate(${e.id})">Terminate</button>
+            <button class="btn btn-warning btn-sm" onclick="showEditEmployee(${Number(e.id)})">Edit Profile</button>
+            <button class="btn btn-danger btn-sm" onclick="confirmTerminate(${Number(e.id)})">Terminate</button>
           ` : ''}
           <button class="btn btn-secondary" onclick="document.getElementById('emp-modal').remove()">Close</button>
         </div>
@@ -769,7 +891,7 @@ async function submitEditEmployee(id) {
 
 
 function field(label, value) {
-  return `<div class="form-group"><label style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted)">${label}</label><div class="text-sm font-semibold" style="padding:4px 0">${value||'—'}</div></div>`;
+  return `<div class="form-group"><label style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted)">${esc(label)}</label><div class="text-sm font-semibold" style="padding:4px 0">${esc(value||'—')}</div></div>`;
 }
 
 function switchTab(el, targetId) {

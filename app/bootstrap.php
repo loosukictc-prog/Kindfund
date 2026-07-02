@@ -34,11 +34,14 @@ set_error_handler(function (int $errno, string $errstr, string $errfile, int $er
     return true; // suppress PHP default output
 });
 
-// CORS — only allow the configured APP_URL origin, not a wildcard with credentials
+// CORS — only allow the configured APP_URL origin
 $allowedOrigin = rtrim($_ENV['APP_URL'] ?? '', '/');
 $requestOrigin = $_SERVER['HTTP_ORIGIN'] ?? '';
-if ($requestOrigin && ($requestOrigin === $allowedOrigin || $debug)) {
+if ($requestOrigin && $requestOrigin === $allowedOrigin) {
     header("Access-Control-Allow-Origin: {$requestOrigin}");
+} elseif ($requestOrigin) {
+    // Origin mismatch — still set header to block credentials silently
+    header("Access-Control-Allow-Origin: {$allowedOrigin}");
 } else {
     header("Access-Control-Allow-Origin: {$allowedOrigin}");
 }

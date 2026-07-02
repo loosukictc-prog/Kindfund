@@ -360,3 +360,139 @@ tbody tr:last-child td{border-bottom:none;}
 .pointer{cursor:pointer;}
 .no-select{user-select:none;}
 .divider{height:1px;background:var(--border);margin:16px 0;}
+
+/* ============================================================
+   AUDIT FIXES — Added 2026-06-27
+   Missing utilities, responsive fixes, component additions
+   ============================================================ */
+
+/* Missing spacing utilities used in JS templates */
+.mt-4{margin-top:4px;}
+.mb-4{margin-bottom:4px;}
+.mt-12{margin-top:12px;}
+.mb-12{margin-bottom:12px;}
+.gap-4{gap:4px;}
+.gap-20{gap:20px;}
+.text-lg{font-size:16px;}
+.align-items-center{align-items:center;}
+.justify-content-between{justify-content:space-between;}
+
+/* btn-xs — used in dashboard employee table actions */
+.btn-xs{padding:4px 9px;font-size:11px;font-weight:600;border-radius:6px;}
+.btn-warning{background:#D97706;color:#fff;border-color:#D97706;}
+.btn-warning:hover:not(:disabled){background:#B45309;border-color:#B45309;}
+
+/* perf-card — used in director dashboard home performance */
+.perf-card{
+  background:var(--bg-card);
+  border:1px solid var(--border);
+  border-radius:var(--radius-md);
+  padding:18px;
+  transition:box-shadow var(--transition);
+}
+.perf-card:hover{box-shadow:var(--shadow-md);}
+
+/* bg-light utility used in dashboard action bar */
+.bg-light{background:var(--bg);}
+.border-radius{border-radius:var(--radius);}
+
+/* Two-column responsive layouts — fix tablet collapse */
+@media(max-width:900px){
+  /* Director dashboard 2fr 1fr grid */
+  [style*="grid-template-columns:2fr 1fr"],
+  [style*="grid-template-columns: 2fr 1fr"]{
+    grid-template-columns:1fr !important;
+  }
+  /* Standard dashboard 1fr 320px grid */
+  [style*="grid-template-columns:1fr 320px"],
+  [style*="grid-template-columns: 1fr 320px"]{
+    grid-template-columns:1fr !important;
+  }
+  /* Half-half grids */
+  [style*="grid-template-columns:1fr 1fr"],
+  [style*="grid-template-columns: 1fr 1fr"]{
+    grid-template-columns:1fr !important;
+  }
+}
+
+/* Mobile: toast positioning fix */
+@media(max-width:480px){
+  .toast-container{
+    left:12px;
+    right:12px;
+    bottom:12px;
+    max-width:100%;
+  }
+  .modal-overlay{padding:12px;}
+  .modal-body{padding:18px;}
+  .modal-header{padding:16px 18px;}
+  .modal-footer{padding:12px 18px;}
+  .page-content{padding:12px;}
+  .card-body{padding:16px;}
+  .card-header{padding:14px 16px;}
+}
+
+/* Real-time update indicator */
+.rt-badge{
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:11px;font-weight:600;color:var(--success);
+}
+.rt-dot{
+  width:7px;height:7px;border-radius:50%;
+  background:var(--success);
+  animation:rt-pulse 2s ease-in-out infinite;
+}
+@keyframes rt-pulse{
+  0%,100%{opacity:1;transform:scale(1);}
+  50%{opacity:.5;transform:scale(.8);}
+}
+
+/* Offline indicator */
+.offline-banner{
+  position:fixed;top:0;left:0;right:0;
+  background:#DC2626;color:#fff;
+  text-align:center;font-size:13px;font-weight:600;
+  padding:8px;z-index:9999;
+  transform:translateY(-100%);
+  transition:transform .3s ease;
+}
+.offline-banner.visible{transform:translateY(0);}
+
+/* Skip to main content (accessibility) */
+.skip-link{
+  position:absolute;top:-100px;left:8px;
+  background:var(--primary);color:#fff;
+  padding:8px 16px;border-radius:var(--radius-sm);
+  font-size:14px;font-weight:600;z-index:10000;
+  transition:top .2s;
+}
+.skip-link:focus{top:8px;}
+
+/* Focus visible styles for keyboard navigation */
+:focus-visible{
+  outline:2px solid var(--primary);
+  outline-offset:2px;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible{
+  outline:2px solid var(--primary);
+  outline-offset:2px;
+}
+
+/* Table responsive: hide less important columns on mobile */
+@media(max-width:640px){
+  .hide-mobile{display:none!important;}
+  thead th:nth-child(n+4):not(:last-child){display:none;}
+  tbody td:nth-child(n+4):not(:last-child){display:none;}
+}
+
+/* Print styles */
+@media print{
+  .sidebar,.topbar,.page-actions,.btn,.toast-container{display:none!important;}
+  .main-content{margin-left:0!important;}
+  .page-content{padding:0!important;}
+  .card{box-shadow:none!important;border:1px solid #ccc!important;}
+}

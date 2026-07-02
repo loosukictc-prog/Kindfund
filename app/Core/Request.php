@@ -6,9 +6,13 @@ class Request {
 
     public function method(): string {
         $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
-        // Support method override via POST
+        // Support method override via POST — restricted to safe values only
         if ($method === 'POST' && isset($_POST['_method'])) {
-            $method = strtoupper($_POST['_method']);
+            $allowed = ['PUT', 'PATCH', 'DELETE'];
+            $override = strtoupper($_POST['_method']);
+            if (in_array($override, $allowed, true)) {
+                $method = $override;
+            }
         }
         return $method;
     }
@@ -57,12 +61,16 @@ class Request {
     }
 
     public function bearerToken(): ?string {
-        $auth = $this->header('Authorization')
-            ?? $_SERVER['HTTP_AUTHORIZATION']
-            ?? apache_request_headers()['Authorization']
+        $auth = $_SERVER['HTTP_AUTHORIZATION']
+            ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
             ?? null;
+        // apache_request_headers() only exists under Apache mod_php
+        if ($auth === null && function_exists('apache_request_headers')) {
+            $headers = apache_request_headers();
+            $auth = $headers['Authorization'] ?? $headers['authorization'] ?? null;
+        }
         if ($auth && preg_match('/Bearer\s+(.*)$/i', $auth, $m)) {
-            return $m[1];
+            return trim($m[1]);
         }
         return null;
     }

@@ -44,9 +44,15 @@ class Database {
     }
 
     public function query(string $sql, array $params = []): \PDOStatement {
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-        return $stmt;
+        try {
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute($params);
+            return $stmt;
+        } catch (\PDOException $e) {
+            // Log with sanitized query (no param values in log)
+            error_log('[DB ERROR] ' . $e->getMessage() . ' | Query: ' . preg_replace('/\s+/', ' ', substr($sql, 0, 200)));
+            throw $e;
+        }
     }
 
     public function fetchAll(string $sql, array $params = []): array {
@@ -88,6 +94,22 @@ class Database {
     public function beginTransaction(): void { $this->pdo->beginTransaction(); }
     public function commit(): void           { $this->pdo->commit(); }
     public function rollback(): void         { $this->pdo->rollBack(); }
+
+    /**
+     * Run a callable inside a transaction.
+     * Automatically commits on success, rolls back on any exception.
+     */
+    public function transaction(callable $fn): mixed {
+        $this->beginTransaction();
+        try {
+            $result = $fn($this);
+            $this->commit();
+            return $result;
+        } catch (\Throwable $e) {
+            $this->rollback();
+            throw $e;
+        }
+    }
 
     public function lastInsertId(): string { return $this->pdo->lastInsertId(); }
 

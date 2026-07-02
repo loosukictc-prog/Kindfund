@@ -839,3 +839,34 @@ CREATE TABLE `expense_requests` (
   FOREIGN KEY (`employee_id`) REFERENCES `employees`(`id`)  ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+
+COMMIT;
+
+
+-- ============================================================
+-- SEED: Roles & default company/branch (safe to import via phpMyAdmin)
+-- Users are NOT seeded here — run: php setup.php
+-- ============================================================
+
+INSERT IGNORE INTO `roles` (`name`, `slug`, `description`, `is_system`) VALUES
+  ('Super Admin',     'super_admin',     'Full system administrator with all permissions',             1),
+  ('Director',        'director',        'Senior leadership, oversees all homes and approvals',        1),
+  ('Home Manager',    'home_manager',    'Manages a single children''s home',                          1),
+  ('Finance Officer', 'finance_officer', 'Payroll processing and expense approvals',                   1),
+  ('HR Admin',        'hr_admin',        'Human resources records management',                          1),
+  ('HR Manager',      'hr_manager',      'HR operations manager',                                       1),
+  ('Payroll Officer', 'payroll_officer', 'Runs and reviews payroll periods',                            1),
+  ('Auditor',         'auditor',         'Read-only compliance and audit access',                       1),
+  ('IT Admin',        'it_admin',        'System configuration and user support',                       1);
+
+INSERT IGNORE INTO `companies`
+  (`id`, `name`, `legal_name`, `email`, `phone`, `city`, `country`, `currency`, `is_active`)
+VALUES
+  (1, 'Kindfund', 'Kindfund Children Fund', 'admin@kindfund.org', '+254000000000', 'Nairobi', 'Kenya', 'KES', 1);
+
+INSERT IGNORE INTO `branches`
+  (`id`, `company_id`, `name`, `code`, `city`, `is_active`)
+VALUES
+  (1, 1, 'Head Office', 'HO', 'Nairobi', 1);
+
+-- ⚠ Run: php setup.php  to create the Super Admin account
